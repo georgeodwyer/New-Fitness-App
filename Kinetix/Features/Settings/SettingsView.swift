@@ -54,6 +54,13 @@ struct SettingsView: View {
                         }
                         .accessibilityIdentifier("settings.coaching")
                     }
+                    NavigationLink {
+                        GymWeightStepsView(units: currentUnits)
+                    } label: {
+                        settingsRow("Gym weight steps", detail: "How much your dumbbells and plates go up by",
+                                    symbol: "dumbbell.fill", tint: KXColor.lift)
+                    }
+                    .accessibilityIdentifier("settings.gymSteps")
                 } header: {
                     Text("Training")
                 }

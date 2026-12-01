@@ -63,6 +63,10 @@ struct StrengthSummaryView: View {
                     .kxCard(.accent)
                 }
 
+                if let log, let comparison = StrengthPlanComparison.forLog(log, in: context) {
+                    StrengthPlanCard(comparison: comparison, units: units)
+                }
+
                 if let log, strava.isConnected, !settings.stravaUploadLifts {
                     stravaCard(log)
                 }

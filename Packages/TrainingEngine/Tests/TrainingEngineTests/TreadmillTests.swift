@@ -38,4 +38,38 @@ final class TreadmillTests: XCTestCase {
         XCTAssertEqual(TreadmillSpeed.text(kilometresPerHour: 12, units: .metric), "12.0 km/h")
         XCTAssertEqual(TreadmillSpeed.spoken(kilometresPerHour: 12.5, units: .metric), "12.5 kilometres an hour")
     }
+
+    func testSpeedPerPartSetsEachPartsDistance() {
+        // 5 min warm-up then 5 min at 4:00/km (15 km/h).
+        let fast = PaceRange(fastest: Pace(secondsPerKm: 235), slowest: Pace(secondsPerKm: 245))
+        let structure = RunStructure(segments: [
+            RunSegment(kind: .warmUp, length: .duration(seconds: 300)),
+            RunSegment(kind: .work, length: .duration(seconds: 300), targetPace: fast)
+        ])
+        var engine = RunEngine(structure: structure)
+        _ = run(&engine, seconds: 600)
+        let summary = engine.summary()
+        XCTAssertEqual(summary.segments.count, 2)
+        // Warm-up really at 9 km/h, the work part at 15 km/h.
+        let corrected = summary.correctedSpeeds([9, 15], units: .metric)
+        XCTAssertEqual(corrected.segments[0].distanceMeters, 750, accuracy: 1)
+        XCTAssertEqual(corrected.segments[1].distanceMeters, 1250, accuracy: 1)
+        XCTAssertEqual(corrected.distanceMeters, 2000, accuracy: 15)
+        // First km: 750 m at 9 km/h (300 s), then 250 m at 15 km/h (60 s).
+        XCTAssertEqual(corrected.splits.first?.durationSeconds ?? 0, 360, accuracy: 3)
+        XCTAssertEqual(corrected.segments[1].secondsInTarget, corrected.segments[1].durationSeconds, accuracy: 0.1)
+        // Nothing given: unchanged.
+        XCTAssertEqual(summary.correctedSpeeds([nil, nil], units: .metric), summary)
+    }
+
+    func testHillRepsOnATreadmill() {
+        let hill = RunSegment(kind: .work, length: .duration(seconds: 60), label: "Hill 1 of 6 · hard effort")
+        XCTAssertTrue(HillOnTreadmill.isHillRep(hill))
+        XCTAssertFalse(HillOnTreadmill.isHillRep(RunSegment(kind: .recovery, length: .duration(seconds: 90), label: "Jog back down")))
+        XCTAssertEqual(HillOnTreadmill.inclinePercent(for: hill), 6)
+        XCTAssertEqual(HillOnTreadmill.inclinePercent(for: RunSegment(kind: .work, length: .duration(seconds: 30), label: "Hill")), 8)
+        // Threshold 4:30/km (270 s) + 72 s = 342 s/km ≈ 10.5 km/h.
+        XCTAssertEqual(HillOnTreadmill.speedKmh(for: hill, thresholdPace: Pace(secondsPerKm: 270)), 10.5)
+        XCTAssertTrue(HillOnTreadmill.hasHillReps(RunStructure(segments: [hill])))
+    }
 }

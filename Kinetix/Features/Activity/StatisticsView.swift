@@ -55,6 +55,7 @@ struct StatisticsView: View {
                 RunningProgressView(units: units)
             case .strength:
                 StrengthTrendCard(workouts: workouts, units: units)
+                GymPlanTrendCard(workouts: workouts)
                 strengthTrends(calendar: calendar)
                 StrengthProgressView(units: units)
             case .health:

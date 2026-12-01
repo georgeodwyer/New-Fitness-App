@@ -256,7 +256,29 @@ final class RunWorkoutModel {
     @ObservationIgnored private var lastIndoorTick: Date?
 
     /// The speed to set for this step's target pace, km/h.
-    var treadmillTargetKmh: Double? { snapshot.segment?.targetPace?.treadmillKilometresPerHour }
+    var treadmillTargetKmh: Double? {
+        guard let segment = snapshot.segment else { return nil }
+        return HillOnTreadmill.isHillRep(segment) ? hillSpeedKmh(segment) : segment.targetPace?.treadmillKilometresPerHour
+    }
+
+    /// The incline for this step on a hill session (nil when it isn't one).
+    var treadmillInclinePercent: Double? {
+        guard hasHillReps, let segment = snapshot.segment else { return nil }
+        return HillOnTreadmill.isHillRep(segment) ? HillOnTreadmill.inclinePercent(for: segment) : HillOnTreadmill.flatPercent
+    }
+
+    /// A hill session: offer the treadmill with an incline.
+    var hasHillReps: Bool { HillOnTreadmill.hasHillReps(structure) }
+
+    /// The first hill's incline and speed, for the hint before starting.
+    var hillHint: (incline: Double, kmh: Double)? {
+        guard let hill = structure?.segments.first(where: HillOnTreadmill.isHillRep) else { return nil }
+        return (HillOnTreadmill.inclinePercent(for: hill), hillSpeedKmh(hill))
+    }
+
+    func hillSpeedKmh(_ segment: RunSegment) -> Double {
+        HillOnTreadmill.speedKmh(for: segment, thresholdPace: PaceZones(profile: profileForTreadmill).typicalPace(for: .threshold))
+    }
 
     /// +/- on the run screen when they change the treadmill's speed.
     func changeTreadmillSpeed(by delta: Double) {
@@ -267,6 +289,12 @@ final class RunWorkoutModel {
     func correctTreadmillDistance(to meters: Double) {
         guard let summary = finalSummary, meters > 0 else { return }
         finalSummary = summary.correctedDistance(to: meters, units: units)
+    }
+
+    /// Treadmill: the speed each part was really run at (nil keeps it as measured).
+    func correctTreadmillSpeeds(_ speedsKmh: [Double?]) {
+        guard let summary = finalSummary else { return }
+        finalSummary = summary.correctedSpeeds(speedsKmh, units: units)
     }
 
     private func startTreadmill(at now: Date) {
@@ -807,6 +835,21 @@ final class RunWorkoutModel {
                 let kmh = target.treadmillKilometresPerHour
                 if treadmillDistance == .setSpeed { treadmillSpeedKmh = kmh }
                 voice.speak("Treadmill to \(TreadmillSpeed.spoken(kilometresPerHour: kmh, units: units)).")
+            }
+            // Hill reps on a treadmill: the incline (and speed) for each hill, flat again after.
+            if isTreadmill, case .segmentStarted(let index, let segment, _) = event {
+                if HillOnTreadmill.isHillRep(segment) {
+                    let kmh = hillSpeedKmh(segment)
+                    var text = "Incline to \(Int(HillOnTreadmill.inclinePercent(for: segment))) percent"
+                    if !usesBluetoothTreadmill {
+                        if treadmillDistance == .setSpeed { treadmillSpeedKmh = kmh }
+                        text += ", speed \(TreadmillSpeed.spoken(kilometresPerHour: kmh, units: units))"
+                    }
+                    voice.speak(text + ".")
+                } else if index > 0, let segments = structure?.segments, index - 1 < segments.count,
+                          HillOnTreadmill.isHillRep(segments[index - 1]) {
+                    voice.speak("Incline down to \(Int(HillOnTreadmill.flatPercent)) percent.")
+                }
             }
             // Step changes come through silently when step announcements are off.
             guard !event.announcement.isEmpty else { continue }

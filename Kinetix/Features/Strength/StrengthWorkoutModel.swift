@@ -44,6 +44,8 @@ final class StrengthWorkoutModel {
         let runs = (try? context.fetch(FetchDescriptor<RunLogModel>())) ?? []
         zones = StrainService.zones(profile: profile, runs: runs)
         refreshLastTime()
+        removedSets = Self.setsTakenOff(planned, in: context)
+        why = Self.whyText(log, in: context, units: units)
         baseline = WorkoutChangeService.baseline(log)
         WorkoutActivityController.shared.start(title: log.title.isEmpty ? "Strength" : log.title, kind: "strength",
                                                state: lockScreenState)
@@ -543,6 +545,21 @@ final class StrengthWorkoutModel {
         }
     }
 
+    /// The same movement on other kit (the barbell's taken: dumbbells instead). Remembered for
+    /// next time; each version keeps its own weights.
+    func switchVariant(_ group: ExerciseGroup, to exercise: ExerciseDefinition) {
+        guard exercise.id != group.first.exerciseId else { return }
+        WorkoutEditService.swap(key: group.key, to: exercise, in: log, context: context)
+        GymPreferences.shared.rememberVariant(exercise)
+        refreshLastTime()
+        why = Self.whyText(log, in: context, units: units)
+        updateLockScreen()
+    }
+
+    func variants(of group: ExerciseGroup) -> [ExerciseDefinition] {
+        PlanService.templates.variants(of: group.first.exerciseId, equipment: equipment)
+    }
+
     func keepSwap() {
         guard let pending = pendingKeep else { return }
         WorkoutEditService.keep(from: pending.fromId, to: pending.to, log: log, context: context)
@@ -566,6 +583,91 @@ final class StrengthWorkoutModel {
         guard let last = group.sets.last else { return }
         StrengthService.addSet(after: last, to: log, in: context)
         save()
+    }
+
+    // MARK: Sets taken off for recovery
+
+    /// Sets a recovery change took off this session, by exercise id: shown struck through,
+    /// each with Add back.
+    /// One line per exercise on why today's weight and reps are what they are.
+    private(set) var why: [String: String] = [:]
+    private(set) var removedSets: [String: Int] = [:]
+
+    /// Puts one set taken off for recovery back.
+    func addBackRemovedSet(to group: ExerciseGroup) {
+        let id = group.first.exerciseId
+        guard (removedSets[id] ?? 0) > 0 else { return }
+        addSet(to: group)
+        removedSets[id] = (removedSets[id] ?? 1) - 1
+    }
+
+    /// Compares today's session with how it was before a recovery change (the oldest change
+    /// still in place): sets fewer per exercise.
+    /// "Last time you hit 3×8 at RPE 8, so +2.5 kg today", "Heavy week: a one-off top weight",
+    /// or what earns the next step. Plan sessions only; your own workouts show last time instead.
+    static func whyText(_ log: StrengthLogModel, in context: ModelContext, units: UnitSystem) -> [String: String] {
+        guard !log.isRecorded else { return [:] }
+        let states = ((try? context.fetch(FetchDescriptor<ExerciseStateModel>())) ?? []).filter { !$0.isSoftDeleted }
+        let byKey = Dictionary(states.map { ($0.progressionKey, $0) }, uniquingKeysWith: { first, _ in first })
+        var result: [String: String] = [:]
+        for set in log.orderedSets where result[set.exerciseId] == nil {
+            let first = set
+            if first.isHeavy {
+                result[first.exerciseId] = "Heavier today: it's your heavy week, a one-off top weight. Back to your usual weight next week."
+                continue
+            }
+            let target = "Hit \(first.repRangeUpper) reps on every set and the weight goes up next time."
+            if first.isBodyweight {
+                result[first.exerciseId] = "Hit \(first.repRangeUpper) reps on every set, then slow it down or add a pause to make it harder."
+                continue
+            }
+            guard let state = byKey[first.progressionKey] else {
+                result[first.exerciseId] = first.targetWeightKg > 0
+                    ? "Starting weight from your lift numbers. " + target
+                    : "First time: pick a weight you could lift for two more reps. Kinetix takes it from there."
+                continue
+            }
+            if first.targetWeightKg > 0, first.targetWeightKg < state.workingWeightKg - 0.01 {
+                result[first.exerciseId] = "Lighter than your usual \(Units.formatWeight(kg: state.workingWeightKg, units: units)) \(Units.weightUnitLabel(units)) today to match your recovery."
+                continue
+            }
+            if let reason = state.lastChangeReason, !reason.isEmpty {
+                result[first.exerciseId] = Self.friendly(reason, name: first.exerciseName, units: units) + " " + target
+            } else {
+                result[first.exerciseId] = target
+            }
+        }
+        return result
+    }
+
+    /// "Bench press: +2.5 kg to 62.5 kg. You hit 3×8 at RPE 8." → "Last time you hit 3×8 at RPE 8, so +2.5 kg today."
+    static func friendly(_ reason: String, name: String, units: UnitSystem) -> String {
+        var text = reason
+        if text.hasPrefix(name + ": ") { text.removeFirst(name.count + 2) }
+        if text.hasPrefix("+"), let split = text.range(of: ". You hit ") {
+            let change = text[text.startIndex..<split.lowerBound].components(separatedBy: " to ").first ?? ""
+            var hit = String(text[split.upperBound...])
+            if hit.hasSuffix(".") { hit.removeLast() }
+            return "Last time you hit \(hit), so \(change) today."
+        }
+        if let first = text.first { text.replaceSubrange(text.startIndex...text.startIndex, with: String(first).uppercased()) }
+        return text
+    }
+
+    static func setsTakenOff(_ planned: PlannedSessionModel?, in context: ModelContext) -> [String: Int] {
+        guard let planned, let now = planned.strengthPrescription else { return [:] }
+        let changes = ((try? context.fetch(FetchDescriptor<PlanChangeModel>())) ?? [])
+            .filter { $0.sessionId == planned.id && $0.undoneAt == nil && !$0.isSoftDeleted && $0.restoreData != nil }
+            .sorted { $0.createdAt < $1.createdAt }
+        guard let original = changes.first?.restorePoint?.strengthPrescriptionData
+            .flatMap({ StoredJSON.decode(StrengthPrescription.self, from: $0) }) else { return [:] }
+        var result: [String: Int] = [:]
+        for exercise in original.exercises {
+            guard let current = now.exercises.first(where: { $0.exerciseId == exercise.exerciseId }) else { continue }
+            let fewer = exercise.sets - current.sets
+            if fewer > 0 { result[exercise.exerciseId] = fewer }
+        }
+        return result
     }
 
     // MARK: Rest timer

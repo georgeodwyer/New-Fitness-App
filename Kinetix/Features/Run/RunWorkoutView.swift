@@ -143,6 +143,16 @@ struct RunWorkoutView: View {
             }
             .tint(KXColor.accent)
             .accessibilityIdentifier("run.treadmill")
+            if let hint = model.hillHint {
+                Label(model.isTreadmill
+                      ? "Hills on the treadmill: Kinetix tells you when to set the incline (\(Int(hint.incline))%) and speed (about \(TreadmillSpeed.text(kilometresPerHour: hint.kmh, units: model.units))), and when to bring it back down to \(Int(HillOnTreadmill.flatPercent))%."
+                      : "No good hill nearby? Turn on treadmill: each hill becomes \(Int(hint.incline))% incline at about \(TreadmillSpeed.text(kilometresPerHour: hint.kmh, units: model.units)).",
+                      systemImage: "mountain.2.fill")
+                    .font(KXFont.caption)
+                    .foregroundStyle(KXColor.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("run.hillHint")
+            }
             if model.isTreadmill {
                 Picker("Distance from", selection: Binding(get: { model.treadmillDistance }, set: { model.treadmillDistance = $0 })) {
                     Text("Speed I set").tag(RunWorkoutModel.TreadmillDistance.setSpeed)
@@ -178,8 +188,11 @@ struct RunWorkoutView: View {
                     KXOverline("Treadmill")
                     Spacer()
                     if let target = model.treadmillTargetKmh {
-                        Text("Set to \(TreadmillSpeed.text(kilometresPerHour: target, units: model.units))")
+                        Text("Set to \(TreadmillSpeed.text(kilometresPerHour: target, units: model.units))"
+                             + (model.treadmillInclinePercent.map { " · \(Int($0))% incline" } ?? ""))
                             .font(KXFont.captionEmphasis).foregroundStyle(KXColor.accent)
+                    } else if let incline = model.treadmillInclinePercent {
+                        Text("\(Int(incline))% incline").font(KXFont.captionEmphasis).foregroundStyle(KXColor.accent)
                     }
                 }
                 if model.treadmillDistance == .setSpeed {
@@ -294,13 +307,25 @@ struct RunWorkoutView: View {
             Button("Keep running", role: .cancel) {}
         }
         .sheet(isPresented: $showTreadmillDistance) {
-            TreadmillDistanceSheet(measured: model.finalSummary?.distanceMeters ?? 0, units: model.units) { meters in
-                if let meters { model.correctTreadmillDistance(to: meters) }
-                showTreadmillDistance = false
-                // Let this sheet close before the next one opens.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showEffort = true }
+            Group {
+                if let summary = model.finalSummary, summary.segments.filter({ $0.durationSeconds >= 20 }).count > 1 {
+                    TreadmillPartsSheet(summary: summary, units: model.units) { speeds, meters in
+                        if let speeds { model.correctTreadmillSpeeds(speeds) }
+                        if let meters { model.correctTreadmillDistance(to: meters) }
+                        showTreadmillDistance = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showEffort = true }
+                    }
+                    .presentationDetents([.large])
+                } else {
+                    TreadmillDistanceSheet(measured: model.finalSummary?.distanceMeters ?? 0, units: model.units) { meters in
+                        if let meters { model.correctTreadmillDistance(to: meters) }
+                        showTreadmillDistance = false
+                        // Let this sheet close before the next one opens.
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showEffort = true }
+                    }
+                    .presentationDetents([.medium])
+                }
             }
-            .presentationDetents([.medium])
             .interactiveDismissDisabled()
         }
         .sheet(isPresented: $showEffort) {
@@ -763,6 +788,124 @@ struct TreadmillDistanceSheet: View {
                 .buttonStyle(.kx(.outlined, fullWidth: true))
         }
         .padding(KXSpacing.xl)
+    }
+}
+
+/// After a structured treadmill run: each part with the speed Kinetix thinks it was run at,
+/// ready to change (a warm-up done slower than planned, say). Distance and pace follow. Or type
+/// the treadmill's total instead.
+struct TreadmillPartsSheet: View {
+    let summary: RunSummary
+    let units: UnitSystem
+    /// Speeds per part (km/h, nil = unchanged), or a total distance typed in instead.
+    let onDone: ([Double?]?, Double?) -> Void
+    @State private var speeds: [Double]
+    @State private var typingTotal = false
+    @State private var meters: Double
+
+    init(summary: RunSummary, units: UnitSystem, onDone: @escaping ([Double?]?, Double?) -> Void) {
+        self.summary = summary
+        self.units = units
+        self.onDone = onDone
+        _speeds = State(initialValue: summary.segments.map { Self.measuredKmh($0) })
+        _meters = State(initialValue: max(summary.distanceMeters, 100))
+    }
+
+    private static func measuredKmh(_ result: SegmentResult) -> Double {
+        guard result.durationSeconds > 0, result.distanceMeters > 0 else { return 10 }
+        return min(max((result.distanceMeters / result.durationSeconds * 3.6 * 10).rounded() / 10, 3), 25)
+    }
+
+    private var format: DisplayFormat { DisplayFormat(units: units) }
+    private var step: Double { units == .metric ? 0.1 : 0.1609344 }
+
+    /// The run's distance with these speeds.
+    private var total: Double {
+        summary.correctedSpeeds(changedSpeeds, units: units).distanceMeters
+    }
+
+    private var changedSpeeds: [Double?] {
+        summary.segments.enumerated().map { index, result in
+            abs(speeds[index] - Self.measuredKmh(result)) < 0.05 ? nil : speeds[index]
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: KXSpacing.lg) {
+                    Text("Check the speed you ran each part at. Did the warm-up end up slower than planned? Change it here and the distance and pace follow.")
+                        .font(KXFont.callout).foregroundStyle(KXColor.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if typingTotal {
+                        DistanceField(meters: $meters, units: units)
+                            .padding(KXSpacing.md)
+                            .background(KXColor.surfaceTint, in: RoundedRectangle(cornerRadius: KXRadius.sm, style: .continuous))
+                            .accessibilityIdentifier("run.treadmillDistance")
+                    } else {
+                        ForEach(Array(summary.segments.enumerated()), id: \.offset) { index, result in
+                            if result.durationSeconds >= 20 { partRow(index, result) }
+                        }
+                        HStack {
+                            Text("Distance").font(KXFont.bodyEmphasis).foregroundStyle(KXColor.ink)
+                            Spacer()
+                            Text(format.distance(total, decimals: 2)).font(KXFont.bodyEmphasis.monospacedDigit()).foregroundStyle(KXColor.ink)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                    Button(typingTotal ? "Save this distance" : "Save") {
+                        if typingTotal { onDone(nil, meters) } else { onDone(changedSpeeds.contains { $0 != nil } ? changedSpeeds : nil, nil) }
+                    }
+                    .buttonStyle(.kx(.primary, fullWidth: true))
+                    .accessibilityIdentifier("run.treadmillSave")
+                    Button(typingTotal ? "Set the speed for each part instead" : "Type the treadmill's total distance instead") {
+                        withAnimation { typingTotal.toggle() }
+                    }
+                    .buttonStyle(.kx(.outlined, fullWidth: true))
+                    Button("Keep Kinetix's distance") { onDone(nil, nil) }
+                        .font(KXFont.callout).foregroundStyle(KXColor.inkSecondary)
+                        .frame(maxWidth: .infinity)
+                }
+                .padding(KXSpacing.screenMargin)
+            }
+            .background(KXColor.background.ignoresSafeArea())
+            .navigationTitle("Treadmill check")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    private func partRow(_ index: Int, _ result: SegmentResult) -> some View {
+        let planned = result.segment.targetPace?.treadmillKilometresPerHour
+        return HStack(spacing: KXSpacing.sm) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(result.segment.label ?? Self.name(result.segment.kind)).font(KXFont.bodyEmphasis).foregroundStyle(KXColor.ink)
+                Text(Duration.seconds(result.durationSeconds.rounded()).formatted(.time(pattern: .minuteSecond)) + (planned.map { " · planned \(TreadmillSpeed.text(kilometresPerHour: $0, units: units))" } ?? ""))
+                    .font(KXFont.caption).foregroundStyle(KXColor.inkSecondary)
+            }
+            Spacer(minLength: KXSpacing.xs)
+            CompactStepper(
+                value: units == .metric ? String(format: "%.1f", speeds[index]) : String(format: "%.1f", speeds[index] / 1.609344),
+                unit: units == .metric ? "km/h" : "mph",
+                label: "\(result.segment.label ?? Self.name(result.segment.kind)) speed",
+                allowsDecimal: true,
+                onMinus: { speeds[index] = max(3, speeds[index] - step) },
+                onPlus: { speeds[index] = min(25, speeds[index] + step) },
+                onType: { typed in speeds[index] = min(max(units == .metric ? typed : typed * 1.609344, 3), 25) }
+            )
+            .frame(maxWidth: 170)
+        }
+        .padding(KXSpacing.sm)
+        .background(KXColor.surfaceTint, in: RoundedRectangle(cornerRadius: KXRadius.sm, style: .continuous))
+    }
+
+    static func name(_ kind: SegmentKind) -> String {
+        switch kind {
+        case .warmUp: return "Warm-up"
+        case .work: return "Effort"
+        case .recovery: return "Recovery"
+        case .coolDown: return "Cool-down"
+        case .steady: return "Steady"
+        }
     }
 }
 

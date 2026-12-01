@@ -363,6 +363,10 @@ struct StrengthSessionDetailView: View {
                 }
                 .kxCard()
 
+                if let comparison = StrengthPlanComparison.forLog(log, in: context) {
+                    StrengthPlanCard(comparison: comparison, units: units)
+                }
+
                 if !recordsSet.isEmpty {
                     VStack(alignment: .leading, spacing: KXSpacing.sm) {
                         KXSectionHeader("Records set")

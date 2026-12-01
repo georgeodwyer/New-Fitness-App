@@ -54,11 +54,24 @@ enum GymService {
         log.isRecorded = true
         context.insert(log)
         var seen = Set<String>()
-        for item in items where seen.insert(item.exerciseId).inserted {
+        let equipment = profileEquipment(in: context)
+        for original in items {
+            // The version of each movement they did last time (dumbbell bench instead of barbell, say).
+            var item = original
+            if let other = GymPreferences.shared.rememberedVariant(of: item.exerciseId, equipment: equipment, templates: PlanService.templates) {
+                item.exerciseId = other.id
+                item.name = other.name
+                item.isBodyweight = other.loading == .bodyweight
+            }
+            guard seen.insert(item.exerciseId).inserted else { continue }
             insertSets(for: item, order: seen.count - 1, into: log, in: context, now: now)
         }
         try? context.save()
         return log
+    }
+
+    static func profileEquipment(in context: ModelContext) -> Equipment {
+        ((try? context.fetch(FetchDescriptor<UserProfileModel>())) ?? []).first { !$0.isSoftDeleted }?.profile.equipment ?? .fullGym
     }
 
     /// Adds an exercise to the end of a workout in progress (ignored if it's already there).

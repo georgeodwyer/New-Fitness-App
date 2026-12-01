@@ -16,6 +16,9 @@ struct FunctionalSetupView: View {
     /// The Hyrox race for the chosen division: kept, not rebuilt on every redraw (a new one
     /// each time made the builder link look new, and the screen redrew itself forever).
     @State private var race = HyroxSimulation.workout(division: .openMen)
+    /// Ready-made workouts for the division (kept, like `race`, so they aren't rebuilt each redraw).
+    @State private var library = FunctionalLibrary.groups(division: .openMen)
+    @State private var openGroups: Set<String> = []
     /// What the builder opens with (opened from here, not rebuilt with the screen).
     @State private var editorTemplate: FunctionalTemplateModel?
     @State private var editorInitial: FunctionalWorkout?
@@ -37,6 +40,8 @@ struct FunctionalSetupView: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 hyroxCard
+
+                libraryCard
 
                 VStack(alignment: .leading, spacing: KXSpacing.md) {
                     KXSectionHeader("My functional workouts", subtitle: templates.isEmpty ? nil : "Tap to edit · ▶ to start")
@@ -76,9 +81,10 @@ struct FunctionalSetupView: View {
             pickedDivision = true
             if let saved = profiles.first?.profile.hyroxDivision { division = saved }
             race = HyroxSimulation.workout(division: division, treadmill: treadmill)
+            library = FunctionalLibrary.groups(division: division, treadmill: treadmill)
         }
-        .onChange(of: division) { _, _ in race = HyroxSimulation.workout(division: division, treadmill: treadmill) }
-        .onChange(of: treadmill) { _, _ in race = HyroxSimulation.workout(division: division, treadmill: treadmill) }
+        .onChange(of: division) { _, _ in rebuild() }
+        .onChange(of: treadmill) { _, _ in rebuild() }
         // Its own page (not pushed on top of this one): the builder's keyboard redrew this
         // screen in a loop when it was underneath.
         .fullScreenCover(isPresented: $showEditor) {
@@ -87,6 +93,73 @@ struct FunctionalSetupView: View {
             }
             .tint(KXColor.accent)
         }
+    }
+
+    private func rebuild() {
+        race = HyroxSimulation.workout(division: division, treadmill: treadmill)
+        library = FunctionalLibrary.groups(division: division, treadmill: treadmill)
+    }
+
+    /// Ready-made workouts in groups: start one, or edit a copy to make it yours.
+    private var libraryCard: some View {
+        VStack(alignment: .leading, spacing: KXSpacing.md) {
+            KXSectionHeader("Workout library", subtitle: "Weights follow your division above")
+            ForEach(library) { group in
+                let isOpen = openGroups.contains(group.id)
+                Button {
+                    withAnimation { if isOpen { openGroups.remove(group.id) } else { openGroups.insert(group.id) } }
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(group.name).font(KXFont.bodyEmphasis).foregroundStyle(KXColor.ink)
+                            Text(group.summary).font(KXFont.caption).foregroundStyle(KXColor.inkSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer()
+                        Text("\(group.workouts.count)").font(KXFont.captionEmphasis).foregroundStyle(KXColor.inkTertiary)
+                        Image(systemName: isOpen ? "chevron.up" : "chevron.down")
+                            .font(KXFont.caption).foregroundStyle(KXColor.inkTertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("functional.library.\(group.id)")
+                if isOpen {
+                    ForEach(group.workouts) { workout in libraryRow(workout) }
+                }
+            }
+        }
+        .kxCard()
+    }
+
+    private func libraryRow(_ workout: FunctionalWorkout) -> some View {
+        HStack(spacing: KXSpacing.md) {
+            Button {
+                openEditor(template: nil, initial: FunctionalWorkout(name: workout.name, format: workout.format, stations: workout.stations))
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(workout.name).font(KXFont.bodyEmphasis).foregroundStyle(KXColor.ink)
+                    Text("\(workout.summary) · about \(Int(workout.estimatedMinutes)) min").font(KXFont.caption).foregroundStyle(KXColor.inkSecondary)
+                    Text(workout.stations.map(\.title).joined(separator: ", "))
+                        .font(KXFont.caption).foregroundStyle(KXColor.inkTertiary).lineLimit(2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Edit a copy")
+            Button {
+                start(workout, templateId: nil)
+            } label: {
+                Image(systemName: "play.fill")
+                    .foregroundStyle(KXColor.onAccent)
+                    .frame(width: 44, height: 44)
+                    .background(KXColor.accent, in: Circle())
+            }
+            .accessibilityLabel("Start \(workout.name)")
+        }
+        .padding(KXSpacing.md)
+        .background(KXColor.surfaceTint, in: RoundedRectangle(cornerRadius: KXRadius.sm, style: .continuous))
     }
 
     private func openEditor(template: FunctionalTemplateModel?, initial: FunctionalWorkout?) {

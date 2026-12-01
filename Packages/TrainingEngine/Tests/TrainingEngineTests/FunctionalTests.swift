@@ -150,3 +150,22 @@ final class FunctionalTests: XCTestCase {
         XCTAssertEqual(FunctionalRecord(session: session).runMeters, 1500)
     }
 }
+
+final class FunctionalLibraryTests: XCTestCase {
+    func testLibraryGroupsAreFilledAndFollowTheDivision() {
+        let groups = FunctionalLibrary.groups(division: .proMen)
+        XCTAssertEqual(groups.map(\.id), ["hyrox", "clock", "chippers", "engine"])
+        for group in groups {
+            XCTAssertGreaterThanOrEqual(group.workouts.count, 4, group.name)
+            for workout in group.workouts {
+                XCTAssertFalse(workout.stations.isEmpty, workout.name)
+                XCTAssertEqual(Set(workout.stations.map(\.id)).count, workout.stations.count, workout.name)
+                XCTAssertGreaterThanOrEqual(workout.estimatedMinutes, 5, workout.name)
+            }
+        }
+        let sled = groups[0].workouts.flatMap(\.stations).first { $0.kind == .sledPush }
+        XCTAssertEqual(sled?.weightKg, 202)
+        let half = groups[0].workouts[0]
+        XCTAssertEqual(half.stations.filter { $0.kind == .run }.count, 4)
+    }
+}

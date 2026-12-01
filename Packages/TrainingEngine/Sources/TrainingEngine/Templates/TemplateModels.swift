@@ -65,10 +65,17 @@ public struct ExerciseDefinition: Codable, Equatable, Sendable {
     public var libraryOnly: Bool?
     /// Takes its starting weight from this main lift's number (variations of the big lifts).
     public var liftLink: LiftLink?
+    /// The same movement on different kit shares a variant ("bench": barbell, dumbbell,
+    /// machine, cable), so you can switch to whatever's free.
+    public var variant: String?
+    /// The kit when it isn't clear from `loading`: "cable", "smith", "band".
+    public var kit: String?
 
     public init(id: String, name: String, pattern: String, requires: Equipment, loading: ExerciseLoading, region: BodyRegion,
                 mainLift: MainLift? = nil, defaultWeightKg: [String: Double]? = nil, muscle: MuscleGroup? = nil, libraryOnly: Bool? = nil,
-                liftLink: LiftLink? = nil) {
+                liftLink: LiftLink? = nil, variant: String? = nil, kit: String? = nil) {
+        self.variant = variant
+        self.kit = kit
         self.id = id
         self.name = name
         self.pattern = pattern
@@ -80,6 +87,22 @@ public struct ExerciseDefinition: Codable, Equatable, Sendable {
         self.muscle = muscle
         self.libraryOnly = libraryOnly
         self.liftLink = liftLink
+    }
+
+    /// "Barbell", "Dumbbell", "Machine", "Cable", "Smith", "Band" or "Bodyweight".
+    public var kitName: String {
+        switch kit {
+        case "cable": return "Cable"
+        case "smith": return "Smith"
+        case "band": return "Band"
+        default:
+            switch loading {
+            case .barbell: return "Barbell"
+            case .dumbbell: return "Dumbbell"
+            case .machine: return "Machine"
+            case .bodyweight: return "Bodyweight"
+            }
+        }
     }
 
     public var muscleGroup: MuscleGroup { muscle ?? MuscleGroup(pattern: pattern) }

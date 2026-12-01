@@ -170,7 +170,7 @@ struct ActivityFeedView: View {
     private func row(_ item: Item) -> some View {
         switch item {
         case .run(let run):
-            NavigationLink { RunDetailView(log: run, units: units) } label: { RunHistoryRow(run: run, units: units) }
+            NavigationLink { RunDetailView(log: run, units: units) } label: { RunFeedCard(run: run, units: units) }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("activity.run")
         case .gym(let log):

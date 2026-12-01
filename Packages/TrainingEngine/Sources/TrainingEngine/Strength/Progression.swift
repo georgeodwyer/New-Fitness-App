@@ -10,6 +10,9 @@ public struct ProgressionRules: Codable, Equatable, Sendable {
     public var stallsBeforeDeload: Int
     /// Fraction removed on a deload (0.1 = 10% lighter).
     public var deloadFraction: Double
+    /// Their own step for this exercise (e.g. 2 kg dumbbells, 1.25 kg on a stack with add-on
+    /// plates), used instead of the usual increments. Set per exercise by the app.
+    public var stepOverrideKg: Double? = nil
 
     public static let standard = ProgressionRules(
         increments: [
@@ -22,6 +25,13 @@ public struct ProgressionRules: Codable, Equatable, Sendable {
         stallsBeforeDeload: 3,
         deloadFraction: 0.1
     )
+
+    /// These rules with their own step for one exercise (nil keeps the usual increments).
+    public func withStep(_ kg: Double?) -> ProgressionRules {
+        var copy = self
+        copy.stepOverrideKg = kg
+        return copy
+    }
 
     public func increment(loading: ExerciseLoading, region: BodyRegion) -> Double {
         increments[loading.rawValue]?[region.rawValue] ?? StrengthMath.increment(for: loading)
@@ -37,6 +47,7 @@ public struct ProgressionRules: Codable, Equatable, Sendable {
 
     /// The step for this weight: about 2.5–5% for most lifts, as the gym can load it.
     public func increment(loading: ExerciseLoading, region: BodyRegion, weightKg: Double) -> Double {
+        if let own = stepOverrideKg, own > 0, loading != .bodyweight { return own }
         let step = increment(loading: loading, region: region)
         if region == .lower, loading == .barbell || loading == .machine, weightKg > 0, weightKg < Self.smallerLowerStepBelowKg {
             return min(step, 2.5)
@@ -146,7 +157,8 @@ public enum Progression {
 
         if hitTop && effortOK {
             let step = rules.increment(loading: loading, region: region, weightKg: base)
-            let next = ((base + step) * 2).rounded() / 2 // nearest 0.5 kg
+            // Nearest 0.5 kg, or exactly one of their own steps.
+            let next = rules.stepOverrideKg == nil ? ((base + step) * 2).rounded() / 2 : ((base + step) * 100).rounded() / 100
             let effortText = averageRPE.map { " at RPE \(formatRPE($0))" } ?? ""
             return ProgressionDecision(
                 newState: ProgressionState(workingWeightKg: next, stallCount: 0),
@@ -184,7 +196,9 @@ public enum Progression {
         if missed {
             let stalls = state.stallCount + 1
             if stalls >= rules.stallsBeforeDeload {
-                let next = StrengthMath.roundDown(base * (1 - rules.deloadFraction), loading: loading)
+                let lighter = base * (1 - rules.deloadFraction)
+                let next = rules.stepOverrideKg.map { own in max(own, (lighter / own).rounded(.down) * own) }
+                    ?? StrengthMath.roundDown(lighter, loading: loading)
                 return ProgressionDecision(
                     newState: ProgressionState(workingWeightKg: next, stallCount: 0),
                     change: .deload(byKg: base - next),

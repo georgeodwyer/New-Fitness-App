@@ -26,6 +26,23 @@ final class ProgressionTests: XCTestCase {
         XCTAssertTrue(decision.reason.contains("RPE 8"))
     }
 
+    func testOwnStepIsUsedForIncreaseAndDeload() {
+        let rules = ProgressionRules.standard.withStep(1.25)
+        let up = Progression.evaluate(exerciseName: "Cable row", loading: .machine, region: .upper, repRange: range,
+                                      prescribedSets: 3, state: ProgressionState(workingWeightKg: 40),
+                                      sets: sets([8, 8, 8], weight: 40), rules: rules)
+        XCTAssertEqual(up.newState.workingWeightKg, 41.25)
+        let down = Progression.evaluate(exerciseName: "Cable row", loading: .machine, region: .upper, repRange: range,
+                                        prescribedSets: 3, state: ProgressionState(workingWeightKg: 40, stallCount: 2),
+                                        sets: sets([5, 5, 4], weight: 40), rules: rules)
+        // 10% lighter is 36 kg, down to a whole step: 35 kg.
+        XCTAssertEqual(down.newState.workingWeightKg, 35)
+        let dumbbells = Progression.evaluate(exerciseName: "Curl", loading: .dumbbell, region: .upper, repRange: range,
+                                             prescribedSets: 3, state: ProgressionState(workingWeightKg: 20),
+                                             sets: sets([10, 10, 10], weight: 20), rules: ProgressionRules.standard.withStep(2.5))
+        XCTAssertEqual(dumbbells.newState.workingWeightKg, 22.5)
+    }
+
     func testUpperBodyUsesSmallerIncrement() {
         let decision = evaluate(region: .upper, state: ProgressionState(workingWeightKg: 60), sets: sets([8, 8, 8], weight: 60))
         XCTAssertEqual(decision.change, .increase(byKg: 2.5))

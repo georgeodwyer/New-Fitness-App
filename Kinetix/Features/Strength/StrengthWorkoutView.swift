@@ -383,6 +383,9 @@ private struct ExerciseCard: View {
     @State private var openSets: Set<UUID> = []
     /// Their own open/closed choice for this card (nil = automatic: folded once done).
     @State private var folded: Bool?
+    @State private var prefs = GymPreferences.shared
+    @State private var editingNote = false
+    @State private var noteDraft = ""
 
     private var format: DisplayFormat { DisplayFormat(units: units) }
 
@@ -407,6 +410,23 @@ private struct ExerciseCard: View {
                                 .font(KXFont.caption)
                                 .foregroundStyle(KXColor.inkSecondary)
                         }
+                        if let why = model.why[group.first.exerciseId] {
+                            Label(why, systemImage: "lightbulb")
+                                .font(KXFont.caption)
+                                .foregroundStyle(KXColor.inkSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("gym.why")
+                        }
+                    }
+                    if let note = prefs.note(for: group.first.exerciseId) {
+                        Button { startEditingNote() } label: {
+                            Label(note, systemImage: "note.text")
+                                .font(KXFont.caption)
+                                .foregroundStyle(KXColor.warning)
+                                .multilineTextAlignment(.leading)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Edit your note")
                     }
                 }
                 Spacer()
@@ -426,6 +446,23 @@ private struct ExerciseCard: View {
                 }
                 .accessibilityLabel(isFolded ? "Show sets" : "Hide sets")
                 Menu {
+                    Button { startEditingNote() } label: {
+                        Label(prefs.note(for: group.first.exerciseId) == nil ? "Add a note" : "Edit note", systemImage: "note.text")
+                    }
+                    if !group.first.isBodyweight {
+                        Menu {
+                            Picker("Weight steps", selection: stepBinding) {
+                                Text("Gym setting (\(stepText(gymStep)))").tag(Double?.none)
+                                ForEach(GymPreferences.stepChoices(units: units), id: \.self) { value in
+                                    Text(units == .metric ? "\(Units.formatWeight(kg: value, units: .metric)) kg" : "\(Int(value)) lb")
+                                        .tag(Double?.some(units == .metric ? value : Units.lbToKg(value)))
+                                }
+                            }
+                        } label: {
+                            Label("Weight steps: \(stepText(prefs.stepKg(exerciseId: exerciseId, loading: loading, units: units)))",
+                                  systemImage: "plus.forwardslash.minus")
+                        }
+                    }
                     if !group.isComplete {
                         Button(action: onSwap) {
                             Label("Swap exercise", systemImage: "arrow.left.arrow.right")
@@ -444,6 +481,10 @@ private struct ExerciseCard: View {
                         .frame(width: 32, height: 32)
                 }
                 .accessibilityLabel("Options for \(group.name)")
+            }
+            if !isFolded, !group.first.isHeavy, !group.sets.contains(where: \.isCompleted) {
+                let options = model.variants(of: group)
+                if !options.isEmpty { variantPicker(options) }
             }
             if !isFolded {
                 ForEach(group.sets) { set in
@@ -464,6 +505,32 @@ private struct ExerciseCard: View {
                             .onChange(of: set.isCompleted) { _, done in if !done { openSets.remove(set.id) } }
                             .contextMenu { removeSetButton(set) }
                     }
+                }
+                // Sets taken off for recovery: struck through, each can come back.
+                let removed = model.removedSets[group.first.exerciseId] ?? 0
+                ForEach(0..<removed, id: \.self) { offset in
+                    HStack(spacing: KXSpacing.sm) {
+                        Text("Set \(group.sets.count + offset + 1)")
+                            .font(KXFont.callout.monospacedDigit())
+                            .strikethrough()
+                            .foregroundStyle(KXColor.inkTertiary)
+                        Text("taken off for recovery")
+                            .font(KXFont.caption)
+                            .foregroundStyle(KXColor.inkTertiary)
+                        Spacer()
+                        if offset == 0 {
+                            Button("Add back") {
+                                withAnimation(.easeInOut(duration: 0.2)) { model.addBackRemovedSet(to: group) }
+                            }
+                            .font(KXFont.captionEmphasis)
+                            .foregroundStyle(KXColor.accent)
+                            .accessibilityIdentifier("gym.addBackSet")
+                        }
+                    }
+                    .padding(.vertical, KXSpacing.xxs)
+                    .opacity(0.8)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Set \(group.sets.count + offset + 1) taken off for recovery")
                 }
                 HStack {
                     Button {
@@ -503,6 +570,63 @@ private struct ExerciseCard: View {
         .onChange(of: isCurrent) { _, current in
             if current { withAnimation(.easeInOut(duration: 0.2)) { folded = nil } }
         }
+        .alert("Note for \(group.name)", isPresented: $editingNote) {
+            TextField("e.g. rope attachment, seat at 4", text: $noteDraft)
+            Button("Save") { prefs.setNote(noteDraft, for: group.first.exerciseId) }
+            if prefs.note(for: group.first.exerciseId) != nil {
+                Button("Delete note", role: .destructive) { prefs.setNote("", for: group.first.exerciseId) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Shown every time you do this exercise.")
+        }
+    }
+
+    /// Barbell · Dumbbell · Machine · Cable: switch to whatever's free. Remembered for next time.
+    private func variantPicker(_ options: [ExerciseDefinition]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: KXSpacing.xs) {
+                ForEach(options, id: \.id) { option in
+                    let selected = option.id == exerciseId
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) { model.switchVariant(group, to: option) }
+                    } label: {
+                        Text(option.kitName)
+                            .font(KXFont.captionEmphasis)
+                            .foregroundStyle(selected ? KXColor.onAccent : KXColor.inkSecondary)
+                            .padding(.horizontal, KXSpacing.md)
+                            .frame(minHeight: 32)
+                            .background(selected ? KXColor.accent : KXColor.surfaceTint, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(option.name)")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityIdentifier("gym.variant.\(option.id)")
+                }
+            }
+        }
+    }
+
+    private var exerciseId: String { group.first.exerciseId }
+    private var loading: ExerciseLoading? { PlanService.templates.exercise(id: exerciseId)?.loading }
+    /// The step from Settings for this kit (or the usual one).
+    private var gymStep: Double {
+        loading.flatMap { $0 == .bodyweight ? nil : prefs.step(forKit: $0.rawValue) }
+            ?? GymPreferences.defaultStepKg(loading ?? .barbell, units: units)
+    }
+
+    private var stepBinding: Binding<Double?> {
+        Binding(get: { prefs.step(forExercise: exerciseId) },
+                set: { prefs.setStep($0, forExercise: exerciseId) })
+    }
+
+    private func stepText(_ kg: Double) -> String {
+        units == .metric ? "\(Units.formatWeight(kg: kg, units: .metric)) kg" : "\(Int(Units.kgToLb(kg).rounded())) lb"
+    }
+
+    private func startEditingNote() {
+        noteDraft = prefs.note(for: group.first.exerciseId) ?? ""
+        editingNote = true
     }
 
     @ViewBuilder
@@ -583,7 +707,11 @@ private struct SetRow: View {
     /// A finished set that's open: folds it back to one line.
     var onCollapse: (() -> Void)? = nil
 
-    private var weightStep: Double { units == .metric ? 2.5 : Units.lbToKg(5) }
+    /// Their own step for this exercise or its kit, else 2 kg dumbbells / 2.5 kg (5 lb).
+    private var weightStep: Double {
+        GymPreferences.shared.stepKg(exerciseId: set.exerciseId,
+                                     loading: PlanService.templates.exercise(id: set.exerciseId)?.loading, units: units)
+    }
 
     var body: some View {
         VStack(spacing: KXSpacing.sm) {
@@ -655,7 +783,7 @@ private struct SetRow: View {
 }
 
 /// "– 105 kg +" in a compact row. Tap the number to type it.
-private struct CompactStepper: View {
+struct CompactStepper: View {
     let value: String
     let unit: String
     let label: String

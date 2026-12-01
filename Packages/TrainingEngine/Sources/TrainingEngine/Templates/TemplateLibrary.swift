@@ -73,6 +73,16 @@ public struct TemplateLibrary: Sendable {
 
     /// Close swaps for an exercise the runner can't get on: the same movement first, then the
     /// same muscle, then the same kit, all doable with their equipment.
+    /// The same movement on other kit your equipment allows, this one included, in a fixed
+    /// order (barbell, dumbbell, machine, cable, …). Empty when there's no other version.
+    public func variants(of id: String, equipment: Equipment) -> [ExerciseDefinition] {
+        guard let group = exercise(id: id)?.variant else { return [] }
+        let order = ["Barbell", "Dumbbell", "Machine", "Cable", "Smith", "Band", "Bodyweight"]
+        let found = exercises.filter { $0.variant == group && ($0.id == id || equipment.allows($0.requires)) }
+            .sorted { (order.firstIndex(of: $0.kitName) ?? 9) < (order.firstIndex(of: $1.kitName) ?? 9) }
+        return found.count > 1 ? found : []
+    }
+
     public func alternatives(to id: String, equipment: Equipment, limit: Int = 8) -> [ExerciseDefinition] {
         guard let current = exercise(id: id) else { return [] }
         func score(_ e: ExerciseDefinition) -> Int {

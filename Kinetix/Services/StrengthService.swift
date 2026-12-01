@@ -97,6 +97,13 @@ enum StrengthService {
                 set.session = log
             }
         }
+        // The version of each movement they did last time (heavy-week main lifts stay as planned).
+        let equipment = GymService.profileEquipment(in: context)
+        for exercise in prescription where exercise.isHeavy != true {
+            if let other = GymPreferences.shared.rememberedVariant(of: exercise.exerciseId, equipment: equipment, templates: templates) {
+                WorkoutEditService.swap(key: exercise.progressionKey, to: other, in: log, context: context)
+            }
+        }
         try? context.save()
         return log
     }
@@ -223,7 +230,7 @@ enum StrengthService {
                         prescribedSets: exerciseSets.count,
                         state: state,
                         sets: results,
-                        rules: rules,
+                        rules: rules.withStep(GymPreferences.shared.customStepKg(exerciseId: first.exerciseId, loading: definition?.loading)),
                         units: units,
                         countsMisses: !lowRecovery && !soreRegions.contains(definition?.region ?? .upper)
                     )
