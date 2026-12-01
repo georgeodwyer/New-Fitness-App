@@ -15,6 +15,7 @@ struct RecordView: View {
     @State private var showImporter = false
     @State private var gymStart: GymStartRequest?
     @State private var showHealthNotice = false
+    @State private var showBank = false
     @AppStorage(HealthNotice.key) private var healthNoticeAccepted = false
     @State private var importMessage: String?
     @State private var sharingWorkout: CustomRunWorkout?
@@ -121,8 +122,8 @@ struct RecordView: View {
                     // Own gym or own runs: link saved workouts to the plan (shows only for those plans).
                     OwnWorkoutsCard()
                     if showMore {
-                        NavigationLink {
-                            WorkoutBankView { gymStart = $0 }
+                        Button {
+                            showBank = true
                         } label: {
                             Label("Browse the workout bank", systemImage: "books.vertical")
                                 .font(KXFont.captionEmphasis)
@@ -211,6 +212,12 @@ struct RecordView: View {
             .onChange(of: gymStart) { _, request in
                 guard let request else { return }
                 if healthNoticeAccepted { startFromBank(request) } else { showHealthNotice = true }
+            }
+            .fullScreenCover(isPresented: $showBank) {
+                NavigationStack {
+                    WorkoutBankView { gymStart = $0 }
+                }
+                .tint(KXColor.accent)
             }
             .sheet(isPresented: $showHealthNotice) {
                 HealthNoticeSheet {

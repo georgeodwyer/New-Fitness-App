@@ -51,6 +51,11 @@ struct WorkoutBankView: View {
         .background(KXColor.background.ignoresSafeArea())
         .navigationTitle("Workout bank")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Close") { dismiss() }.accessibilityIdentifier("bank.close")
+            }
+        }
         .sheet(item: $showing) { workout in
             BankWorkoutSheet(workout: workout, units: units) {
                 showing = nil

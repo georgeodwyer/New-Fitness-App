@@ -12,6 +12,7 @@ struct GymSetupView: View {
     private var unfinished: [StrengthLogModel]
 
     @State private var startRequest: GymStartRequest?
+    @State private var showBank = false
 
     /// Most recently used first.
     private var sortedTemplates: [GymTemplateModel] {
@@ -72,8 +73,10 @@ struct GymSetupView: View {
                     }
                     .buttonStyle(.kx(.secondary, fullWidth: true))
                     .accessibilityIdentifier("gym.newTemplate")
-                    NavigationLink {
-                        WorkoutBankView { startRequest = $0 }
+                    // Its own page, not pushed on top: pushed, this screen and the bank redrew each
+                    // other in a loop and the app froze.
+                    Button {
+                        showBank = true
                     } label: {
                         Label("Browse the workout bank", systemImage: "books.vertical")
                     }
@@ -88,6 +91,12 @@ struct GymSetupView: View {
         .navigationTitle("Gym")
         .navigationBarTitleDisplayMode(.inline)
         .gymStartFlow($startRequest)
+        .fullScreenCover(isPresented: $showBank) {
+            NavigationStack {
+                WorkoutBankView { startRequest = $0 }
+            }
+            .tint(KXColor.accent)
+        }
     }
 
     private func resumeCard(_ log: StrengthLogModel) -> some View {
