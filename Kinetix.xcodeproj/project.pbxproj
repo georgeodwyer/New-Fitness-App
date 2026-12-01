@@ -119,6 +119,7 @@
 		88465AEC1E20712F14D487A7 /* AchievementsCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F46190B293DDB860E13E1D8 /* AchievementsCard.swift */; };
 		8B54A4325A9E7F601F01144F /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D0A8758A0E38811D70F3371 /* HomeView.swift */; };
 		8B591D9BB2497AB6F03A5E2E /* RunService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C49960012FF421B7459C2F62 /* RunService.swift */; };
+		8F21DE119D7F6DBC6E2CF986 /* WorkoutBankUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57059A33ECB779260A596D1A /* WorkoutBankUITests.swift */; };
 		90CD0CC8516E0A04C6BA5AFD /* PersistenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD05F4DDF2E3BCB21AE7455E /* PersistenceTests.swift */; };
 		9271E01947C63FB49107979B /* RunSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B1D6E40D21B520457920C21 /* RunSetupView.swift */; };
 		933E5D1E576FC5531C17E986 /* KinetixWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 68F6AC05A25C4370A18ACAF3 /* KinetixWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -367,6 +368,7 @@
 		54B7256C957EAF28749C4ECF /* HistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryTests.swift; sourceTree = "<group>"; };
 		5503EC67D52AB746CA65FF96 /* GymTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GymTests.swift; sourceTree = "<group>"; };
 		55937FA7CC685D3DBBA76FA0 /* ShareSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSessionView.swift; sourceTree = "<group>"; };
+		57059A33ECB779260A596D1A /* WorkoutBankUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutBankUITests.swift; sourceTree = "<group>"; };
 		57D4371AF5820D576CE51646 /* GymService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GymService.swift; sourceTree = "<group>"; };
 		58774CD107241EEC9E88122A /* Metronome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Metronome.swift; sourceTree = "<group>"; };
 		58CC4DBE6FC7ADA3A6C7F4EE /* LapsCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LapsCard.swift; sourceTree = "<group>"; };
@@ -1044,6 +1046,7 @@
 				E1A1F79A98C11CFA85E3E4C1 /* CalendarTests.swift */,
 				C65F08EEE665B7430BC1CC84 /* FunctionalUITests.swift */,
 				CE8F9A4EC4A0EB227AB709AD /* ScreenshotTests.swift */,
+				57059A33ECB779260A596D1A /* WorkoutBankUITests.swift */,
 			);
 			path = KinetixUITests;
 			sourceTree = "<group>";
@@ -1542,6 +1545,7 @@
 				6E7327BE2BAC15C40A64397A /* CalendarTests.swift in Sources */,
 				5EA3EBF25BA14AE3A1450F78 /* FunctionalUITests.swift in Sources */,
 				FE3C5A0DF03F3DC1CE544053 /* ScreenshotTests.swift in Sources */,
+				8F21DE119D7F6DBC6E2CF986 /* WorkoutBankUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
