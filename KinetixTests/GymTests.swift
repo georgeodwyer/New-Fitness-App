@@ -81,13 +81,13 @@ final class GymTests: XCTestCase {
 
     func testCustomExercisesJoinTheLibrary() throws {
         let context = try makeContext()
-        let custom = CustomExerciseModel(name: "Landmine Press", muscle: .shoulders, loading: .barbell)
+        let custom = CustomExerciseModel(name: "Viking Press", muscle: .shoulders, loading: .barbell)
         context.insert(custom)
         try context.save()
         let library = GymService.library(in: context)
         let found = try XCTUnwrap(library.first { $0.id == custom.exerciseId })
         XCTAssertEqual(found.muscleGroup, .shoulders)
-        XCTAssertTrue(ExerciseSearch.filter(library, query: "landmine").contains { $0.id == custom.exerciseId })
+        XCTAssertTrue(ExerciseSearch.filter(library, query: "viking").contains { $0.id == custom.exerciseId })
     }
 
     func testGymTemplatesAndCustomExercisesSync() throws {
