@@ -78,6 +78,7 @@ struct GymSetupView: View {
                         Label("Browse the workout bank", systemImage: "books.vertical")
                     }
                     .buttonStyle(.kx(.outlined, fullWidth: true))
+                    .accessibilityIdentifier("gym.bank")
                 }
                 .kxCard()
             }

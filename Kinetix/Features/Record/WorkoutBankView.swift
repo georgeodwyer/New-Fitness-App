@@ -91,6 +91,7 @@ struct WorkoutBankView: View {
                         .background(KXColor.surfaceTint, in: RoundedRectangle(cornerRadius: KXRadius.sm, style: .continuous))
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("bank.workout.\(workout.id)")
                 }
             }
         }
