@@ -15,8 +15,18 @@ struct WorkoutBankView: View {
 
     private var profile: AthleteProfile? { profiles.first?.profile }
 
-    private var bank: [BankGroup] {
-        PlanService.templates.workoutBank(equipment: profile?.equipment ?? .fullGym, goal: profile?.goal ?? .balancedHybrid)
+    /// Built once and kept: rebuilding it on every redraw gave each exercise a new id, which
+    /// redrew the screen again, forever (the app froze and was closed).
+    @State private var bank: [BankGroup] = []
+    @State private var bankKey = ""
+
+    private func loadBank() {
+        let equipment = profile?.equipment ?? .fullGym
+        let goal = profile?.goal ?? .balancedHybrid
+        let key = "\(equipment.rawValue)-\(goal.rawValue)"
+        guard key != bankKey else { return }
+        bankKey = key
+        bank = PlanService.templates.workoutBank(equipment: equipment, goal: goal)
     }
 
     var body: some View {
@@ -47,6 +57,7 @@ struct WorkoutBankView: View {
             .presentationDetents([.medium, .large])
         }
         .gymStartFlow($startRequest)
+        .onAppear(perform: loadBank)
     }
 
     private func groupCard(_ group: BankGroup) -> some View {
