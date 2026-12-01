@@ -5,6 +5,9 @@ import TrainingEngine
 /// Build or edit a saved gym workout: exercises in order, each with sets, rep range and rest.
 struct GymTemplateEditorView: View {
     let template: GymTemplateModel?
+    /// Opened from the Gym screen: Start goes back and starts from there (one copy of the start
+    /// flow on screen at a time; two stacked froze the app).
+    var onStart: ((GymStartRequest) -> Void)?
 
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -13,8 +16,9 @@ struct GymTemplateEditorView: View {
     @State private var showPicker = false
     @State private var startRequest: GymStartRequest?
 
-    init(template: GymTemplateModel?) {
+    init(template: GymTemplateModel?, onStart: ((GymStartRequest) -> Void)? = nil) {
         self.template = template
+        self.onStart = onStart
         _name = State(initialValue: template?.name ?? "")
         _items = State(initialValue: template?.items ?? [])
     }
@@ -62,7 +66,13 @@ struct GymTemplateEditorView: View {
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: KXSpacing.sm) {
                 Button {
-                    startRequest = GymStartRequest(title: trimmedName, items: items, templateId: template?.id)
+                    let request = GymStartRequest(title: trimmedName, items: items, templateId: template?.id)
+                    if let onStart {
+                        dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { onStart(request) }
+                    } else {
+                        startRequest = request
+                    }
                 } label: {
                     Label("Start workout", systemImage: "play.fill")
                 }
@@ -82,7 +92,7 @@ struct GymTemplateEditorView: View {
                 items.append(.starter(for: exercise))
             }
         }
-        .gymStartFlow($startRequest)
+        .modifier(OwnStartFlow(enabled: onStart == nil, request: $startRequest))
     }
 
     private func save() {
@@ -301,5 +311,16 @@ private struct CreateExerciseView: View {
             }
         }
         .presentationDetents([.medium])
+    }
+}
+
+/// The start flow, only when this screen isn't under the Gym screen (which has its own).
+private struct OwnStartFlow: ViewModifier {
+    let enabled: Bool
+    @Binding var request: GymStartRequest?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled { content.gymStartFlow($request) } else { content }
     }
 }

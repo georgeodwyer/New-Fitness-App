@@ -13,6 +13,9 @@ struct RecordView: View {
     @Query(filter: #Predicate<RouteModel> { $0.deletedAt == nil }, sort: \RouteModel.createdAt, order: .reverse)
     private var routes: [RouteModel]
     @State private var showImporter = false
+    @State private var gymStart: GymStartRequest?
+    @State private var showHealthNotice = false
+    @AppStorage(HealthNotice.key) private var healthNoticeAccepted = false
     @State private var importMessage: String?
     @State private var sharingWorkout: CustomRunWorkout?
     @Query(sort: \PlannedSessionModel.date) private var sessions: [PlannedSessionModel]
@@ -119,7 +122,7 @@ struct RecordView: View {
                     OwnWorkoutsCard()
                     if showMore {
                         NavigationLink {
-                            WorkoutBankView()
+                            WorkoutBankView { gymStart = $0 }
                         } label: {
                             Label("Browse the workout bank", systemImage: "books.vertical")
                                 .font(KXFont.captionEmphasis)
@@ -202,7 +205,27 @@ struct RecordView: View {
             .fileImporter(isPresented: $showImporter, allowedContentTypes: [.gpx, .xml, .data]) { result in
                 importGPX(result)
             }
+            // A workout started from the workout bank (an extra session; the full "does this
+            // count towards your plan?" flow lives on the Gym screen, and stacking two copies of
+            // it froze the app).
+            .onChange(of: gymStart) { _, request in
+                guard let request else { return }
+                if healthNoticeAccepted { startFromBank(request) } else { showHealthNotice = true }
+            }
+            .sheet(isPresented: $showHealthNotice) {
+                HealthNoticeSheet {
+                    healthNoticeAccepted = true
+                    showHealthNotice = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if let gymStart { startFromBank(gymStart) } }
+                }
+            }
         }
+    }
+
+    private func startFromBank(_ request: GymStartRequest) {
+        gymStart = nil
+        let log = GymService.start(title: request.title, items: request.items, linkedPlanned: nil, in: context)
+        router.start(ActiveSession(id: log.id, kind: .strength(.fullBody), title: log.title, strengthLogId: log.id))
     }
 
     // MARK: Routes

@@ -6,21 +6,26 @@ import TrainingEngine
 /// legs, runner strength, Hyrox…), with exercises for your equipment. Start one, or save it to
 /// your gym workouts to change it.
 struct WorkoutBankView: View {
+    /// Starts a workout from the screen underneath (this screen closes first).
+    let onStart: (GymStartRequest) -> Void
+
     @Environment(\.modelContext) private var context
-    @Query(filter: #Predicate<UserProfileModel> { $0.deletedAt == nil }) private var profiles: [UserProfileModel]
-    @State private var startRequest: GymStartRequest?
+    @Environment(\.dismiss) private var dismiss
+    @State private var units: UnitSystem = UnitPreference.stored
     @State private var showing: BankWorkout?
     @State private var savedMessage: String?
     @State private var expanded: Set<String> = []
-
-    private var profile: AthleteProfile? { profiles.first?.profile }
 
     /// Built once and kept: rebuilding it on every redraw gave each exercise a new id, which
     /// redrew the screen again, forever (the app froze and was closed).
     @State private var bank: [BankGroup] = []
     @State private var bankKey = ""
 
+    /// Read once (not watched): this screen redrew itself in a loop while it watched the profile.
     private func loadBank() {
+        let model = ((try? context.fetch(FetchDescriptor<UserProfileModel>())) ?? []).first { !$0.isSoftDeleted }
+        let profile = model?.profile
+        units = model?.units ?? UnitPreference.stored
         let equipment = profile?.equipment ?? .fullGym
         let goal = profile?.goal ?? .balancedHybrid
         let key = "\(equipment.rawValue)-\(goal.rawValue)"
@@ -47,16 +52,20 @@ struct WorkoutBankView: View {
         .navigationTitle("Workout bank")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $showing) { workout in
-            BankWorkoutSheet(workout: workout, units: profiles.first?.units ?? UnitPreference.stored) {
+            BankWorkoutSheet(workout: workout, units: units) {
                 showing = nil
-                startRequest = GymStartRequest(title: workout.name, items: workout.items)
+                let request = GymStartRequest(title: workout.name, items: workout.items)
+                // Let the sheet close, go back, then start from there.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { onStart(request) }
+                }
             } onSave: {
                 save(workout)
                 showing = nil
             }
             .presentationDetents([.medium, .large])
         }
-        .gymStartFlow($startRequest)
         .onAppear(perform: loadBank)
     }
 

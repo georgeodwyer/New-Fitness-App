@@ -45,7 +45,7 @@ struct GymSetupView: View {
                     }
                     ForEach(sortedTemplates) { template in
                         NavigationLink {
-                            GymTemplateEditorView(template: template)
+                            GymTemplateEditorView(template: template) { startRequest = $0 }
                         } label: {
                             templateRow(template)
                         }
@@ -66,14 +66,14 @@ struct GymSetupView: View {
                         }
                     }
                     NavigationLink {
-                        GymTemplateEditorView(template: nil)
+                        GymTemplateEditorView(template: nil) { startRequest = $0 }
                     } label: {
                         Label("New workout", systemImage: "plus")
                     }
                     .buttonStyle(.kx(.secondary, fullWidth: true))
                     .accessibilityIdentifier("gym.newTemplate")
                     NavigationLink {
-                        WorkoutBankView()
+                        WorkoutBankView { startRequest = $0 }
                     } label: {
                         Label("Browse the workout bank", systemImage: "books.vertical")
                     }
