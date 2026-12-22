@@ -86,21 +86,7 @@ enum RouteOutlineCache {
         return points
     }
 
-    /// At most 80 points, scaled to a unit square keeping the route's shape (longitude
-    /// shrunk by latitude), centred.
     static func outline(_ route: [RoutePoint]) -> [CGPoint] {
-        guard route.count >= 2 else { return [] }
-        let step = max(1, route.count / 80)
-        let sampled = stride(from: 0, to: route.count, by: step).map { route[$0] } + [route[route.count - 1]]
-        let midLat = sampled.map(\.latitude).reduce(0, +) / Double(sampled.count)
-        let squash = cos(midLat * .pi / 180)
-        let xs = sampled.map { $0.longitude * squash }, ys = sampled.map(\.latitude)
-        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else { return [] }
-        let span = max(maxX - minX, maxY - minY)
-        guard span > 0 else { return [] }
-        let offsetX = (span - (maxX - minX)) / 2, offsetY = (span - (maxY - minY)) / 2
-        return zip(xs, ys).map { x, y in
-            CGPoint(x: (x - minX + offsetX) / span, y: 1 - (y - minY + offsetY) / span)
-        }
+        RouteShape.outline(route).map { CGPoint(x: $0.x, y: $0.y) }
     }
 }

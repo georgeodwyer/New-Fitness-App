@@ -18,7 +18,11 @@ struct KinetixWatchApp: App {
             Group {
                 switch workout.phase {
                 case .idle, .starting:
-                    RunListView()
+                    if workout.phase == .idle, let wrapUp = workout.phoneWrapUp {
+                        PhoneRunWrapUpView(wrapUp: wrapUp) { workout.clearWrapUp() }
+                    } else {
+                        RunListView()
+                    }
                 case .running:
                     if workout.isGym {
                         GymLiveView()

@@ -120,6 +120,12 @@ final class WatchMirrorService: NSObject {
         send(.functionalFrame(frame))
     }
 
+    /// The finished run's summary, for the watch to show (send before `end`).
+    func sendWrapUp(_ wrapUp: RunWrapUp) {
+        guard runId != nil else { return }
+        send(.wrapUp(wrapUp))
+    }
+
     /// The run is over: the watch stops and goes back to its list.
     func end(saved: Bool) {
         guard let runId else { return }
@@ -193,7 +199,7 @@ final class WatchMirrorService: NSObject {
             }
         case .distance(let meters, _):
             handlers?.distance(meters)
-        case .frame, .gymFrame, .functionalFrame, .ended:
+        case .frame, .gymFrame, .functionalFrame, .ended, .wrapUp:
             break
         }
     }

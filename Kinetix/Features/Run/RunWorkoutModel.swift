@@ -618,6 +618,9 @@ final class RunWorkoutModel {
         finalSummary = summary
         phase = .finished
         updateMetronome()
+        if isMirroringToWatch {
+            WatchMirrorService.shared.sendWrapUp(RunWrapUp(runId: mirrorRunId, title: title, units: units, summary: summary))
+        }
         stopMirroring(saved: true)
         return summary
     }

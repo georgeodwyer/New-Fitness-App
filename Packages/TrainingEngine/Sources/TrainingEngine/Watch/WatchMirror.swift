@@ -13,6 +13,8 @@ public enum MirrorMessage: Codable, Equatable, Sendable {
     case frame(MirrorFrame)
     /// Phone → watch: the run is over (finished or thrown away) and the watch can stop.
     case ended(runId: UUID?, saved: Bool)
+    /// Phone → watch: the finished run's summary, sent just before `ended`.
+    case wrapUp(RunWrapUp)
     /// Watch → phone: a button pressed on the watch.
     case command(MirrorCommand)
     /// Watch → phone: a live heart-rate reading.

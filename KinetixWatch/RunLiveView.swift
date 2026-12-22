@@ -488,22 +488,10 @@ struct RunFinishedView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
-                WatchOverline(workout.option?.title ?? "Run", color: WatchColor.run)
-                Label("Run complete", systemImage: "checkmark")
-                    .font(WatchFont.overline).foregroundStyle(WatchColor.good).textCase(.uppercase)
                 if let summary = workout.summary {
-                    HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        Text(String(format: "%.2f", Units.distance(meters: summary.distanceMeters, in: workout.units)))
-                            .font(WatchFont.number(52))
-                        Text(Units.distanceUnitLabel(workout.units).uppercased()).font(WatchFont.unit).foregroundStyle(WatchColor.inkSecondary)
-                    }
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 5), GridItem(.flexible(), spacing: 5)], spacing: 5) {
-                        stat("Time", Units.formatMinutesSeconds(summary.durationSeconds))
-                        stat("Avg pace", summary.averagePace.map { Units.formatPace($0, units: workout.units) } ?? "–:––")
-                        stat("Avg HR", summary.averageHeartRate.map { "\(Int($0.rounded()))" } ?? "–", color: WatchColor.warning)
-                        stat("On target", summary.timeInTargetFraction.map { "\(Int(($0 * 100).rounded()))%" } ?? "–",
-                             color: WatchColor.good)
-                    }
+                    let wrapUp = RunWrapUp(runId: nil, title: workout.option?.title ?? "Run", units: workout.units, summary: summary)
+                    WrapUpTotals(wrapUp: wrapUp)
+                    if WrapUpParts.shows(wrapUp) { WrapUpParts(wrapUp: wrapUp) }
                 }
                 if workout.isTreadmillRun, let summary = workout.summary {
                     treadmillDistance(measured: summary.distanceMeters)
@@ -555,16 +543,6 @@ struct RunFinishedView: View {
             Text("Match the treadmill's distance: pace and splits are corrected to it.")
                 .font(.caption2).foregroundStyle(WatchColor.inkSecondary)
         }
-    }
-
-    private func stat(_ label: String, _ value: String, color: Color = .white) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            WatchOverline(label)
-            Text(value).font(WatchFont.number(22)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.6)
-        }
-        .padding(.horizontal, 7).padding(.vertical, 4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(WatchColor.surface, in: RoundedRectangle(cornerRadius: 12))
     }
 }
 

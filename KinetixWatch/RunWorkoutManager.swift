@@ -37,6 +37,10 @@ final class RunWorkoutManager: NSObject {
     private(set) var isPhoneLinkStale = false
     /// Shown on the run list after a mirrored run, e.g. "Run finished on your iPhone".
     private(set) var notice: String?
+    /// A run recorded on the iPhone just finished: its summary, shown until Done.
+    private(set) var phoneWrapUp: RunWrapUp?
+    /// The phone's summary, kept until its "ended" message arrives.
+    @ObservationIgnored private var pendingWrapUp: RunWrapUp?
     private(set) var mirrorIsStructured = false
     private(set) var mirrorUnits: UnitSystem?
     @ObservationIgnored private var mirrorRunId: UUID?
@@ -415,6 +419,8 @@ final class RunWorkoutManager: NSObject {
         mode = .standalone
         isPhoneLinkStale = false
         notice = nil
+        phoneWrapUp = nil
+        pendingWrapUp = nil
         mirrorIsStructured = false
         mirrorUnits = nil
         mirrorRunId = nil
@@ -631,7 +637,12 @@ final class RunWorkoutManager: NSObject {
             if let runId { endedMirrorRuns.insert(runId) }
             guard isMirroring, runId == nil || runId == mirrorRunId || mirrorRunId == nil else { return }
             let what = isGym ? "Gym session" : (isFunctional ? "Workout" : "Run")
-            Task { await finishMirroring(notice: saved ? "\(what) finished on your iPhone." : "\(what) discarded on your iPhone.") }
+            let wrapUp = saved && !isGym && !isFunctional ? pendingWrapUp : nil
+            Task { await finishMirroring(notice: saved ? "\(what) finished on your iPhone." : "\(what) discarded on your iPhone.",
+                                         wrapUp: wrapUp) }
+        case .wrapUp(let wrapUp):
+            guard isMirroring, wrapUp.runId == nil || wrapUp.runId == mirrorRunId || mirrorRunId == nil else { return }
+            pendingWrapUp = wrapUp
         case .gymFrame(let frame):
             receiveGym(frame)
         case .functionalFrame(let frame):
@@ -829,7 +840,7 @@ final class RunWorkoutManager: NSObject {
 
     /// Stops the watch's side of a mirrored run. The phone saves the run, so the watch's own
     /// copy of the workout is thrown away (no duplicate in Apple Health).
-    private func finishMirroring(notice: String) async {
+    private func finishMirroring(notice: String, wrapUp: RunWrapUp? = nil) async {
         guard isMirroring else { return }
         if let mirrorRunId { endedMirrorRuns.insert(mirrorRunId) }
         timer?.invalidate()
@@ -838,10 +849,17 @@ final class RunWorkoutManager: NSObject {
         builder?.discardWorkout()
         reset()
         self.notice = notice
+        phoneWrapUp = wrapUp
         WKInterfaceDevice.current().play(.success)
     }
 
     func clearNotice() { notice = nil }
+
+    /// Done on the phone run's summary.
+    func clearWrapUp() {
+        phoneWrapUp = nil
+        notice = nil
+    }
 
     /// The direct link to the phone dropped mid-workout: try again a few times, waiting a
     /// little longer each time (messages use WatchConnectivity meanwhile).
