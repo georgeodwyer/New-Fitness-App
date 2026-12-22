@@ -226,6 +226,7 @@
 		EFCD60EA3DA0160280D59C6C /* DashboardWeekCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F0CC62D8E175B3EDF30B986 /* DashboardWeekCards.swift */; };
 		EFF93589CAA9CF6D5AE20771 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4999561CDF8222C282BCAEDC /* RootView.swift */; };
 		F2A324D050EF67C1DB246CEA /* ExerciseHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F546C371EF13550E9BC3897E /* ExerciseHistoryView.swift */; };
+		F4BC93A75E763A2F25EFF0A1 /* WorkoutBuilderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6437D8579C8E0CC1372E993 /* WorkoutBuilderTests.swift */; };
 		F4ED317E86D3D6342A3BEEF1 /* GettingStartedCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19D6B6CB556D193AB6006DBA /* GettingStartedCard.swift */; };
 		F611A87F94DBFAB54FFA2E62 /* PrivacyPolicyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCED44B92E0BFCB84A0AFC97 /* PrivacyPolicyView.swift */; };
 		F6ADC107991EEC039CDD60EA /* StrainService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC81380BD9DF38CCD3C11EB8 /* StrainService.swift */; };
@@ -516,6 +517,7 @@
 		E266EDCEE7A3C5533B50F72F /* KXText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KXText.swift; sourceTree = "<group>"; };
 		E29498CEEBE32CAE95B52D85 /* KXHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KXHeader.swift; sourceTree = "<group>"; };
 		E52E3E78C54380C735C981F1 /* SyncMapping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncMapping.swift; sourceTree = "<group>"; };
+		E6437D8579C8E0CC1372E993 /* WorkoutBuilderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutBuilderTests.swift; sourceTree = "<group>"; };
 		E677E3A17BFA4777DEC73596 /* BalanceService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BalanceService.swift; sourceTree = "<group>"; };
 		E6E63C3F1C7645CF45D08433 /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
 		E8BF6F66B84AE6EFC5020574 /* KXChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KXChip.swift; sourceTree = "<group>"; };
@@ -836,6 +838,7 @@
 				3262E1031AC88DFAE24E19EB /* TrainingNotificationsTests.swift */,
 				DD08ED26A91FB4B4953B85A1 /* WatchSyncTests.swift */,
 				04BC7D19743BCA30699E21EE /* WhatsNewTests.swift */,
+				E6437D8579C8E0CC1372E993 /* WorkoutBuilderTests.swift */,
 			);
 			path = KinetixTests;
 			sourceTree = "<group>";
@@ -1236,7 +1239,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					4AD9F804B0C216743503B899 = {
 						ProvisioningStyle = Automatic;
@@ -1541,6 +1544,7 @@
 				E7AC66227B72D41F00EEFABD /* TrainingNotificationsTests.swift in Sources */,
 				CC10A9C2CC822EB196D4001A /* WatchSyncTests.swift in Sources */,
 				37B21679678E89A736FD8B1E /* WhatsNewTests.swift in Sources */,
+				F4BC93A75E763A2F25EFF0A1 /* WorkoutBuilderTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
