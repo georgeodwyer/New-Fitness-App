@@ -43,3 +43,24 @@ final class RunWrapUpTests: XCTestCase {
         XCTAssertEqual(MirrorMessage.decode(data), .wrapUp(wrapUp))
     }
 }
+
+final class ElevationChartTests: XCTestCase {
+    func testElevationSeriesAveragesEachWindow() {
+        let route = (0..<120).map { RoutePoint(latitude: 51.5, longitude: -0.1, elapsed: Double($0), altitude: Double($0 / 60) * 10 + 20) }
+        let series = RunAnalysis.elevationSeries(route: route)
+        XCTAssertEqual(series.count, 4)
+        XCTAssertEqual(series.first?.value ?? 0, 20, accuracy: 0.001)
+        XCTAssertEqual(series.last?.value ?? 0, 30, accuracy: 0.001)
+        XCTAssertTrue(RunAnalysis.elevationSeries(route: route.map { RoutePoint(latitude: $0.latitude, longitude: $0.longitude, elapsed: $0.elapsed) }).isEmpty)
+    }
+
+    func testOverlayScaleRoundTripsAndPutsFasterHigher() {
+        let pace = OverlayScale(values: [300, 360, 420], flipped: true)
+        XCTAssertEqual(pace.position(300), 1, accuracy: 0.0001)
+        XCTAssertEqual(pace.position(420), 0, accuracy: 0.0001)
+        XCTAssertEqual(pace.value(at: 0.5), 360, accuracy: 0.0001)
+        let flat = OverlayScale(values: [50, 52], minimumSpan: 20)
+        XCTAssertEqual(flat.position(51), 0.5, accuracy: 0.0001)
+        XCTAssertEqual(flat.high - flat.low, 20, accuracy: 0.0001)
+    }
+}

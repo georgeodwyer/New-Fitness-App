@@ -168,6 +168,30 @@ public enum RunAnalysis {
         return points
     }
 
+    /// Height above sea level through the run (metres), averaged over windows of
+    /// `windowSeconds`. Empty when the route has no altitudes.
+    public static func elevationSeries(route: [RoutePoint], windowSeconds: Double = 30) -> [RunChartPoint] {
+        let points = route.compactMap { point in point.altitude.map { (point.elapsed, $0) } }
+        guard points.count >= 2 else { return [] }
+        var series: [RunChartPoint] = []
+        var bucket: [(Double, Double)] = []
+        var bucketEnd = points[0].0 + windowSeconds
+        func flush() {
+            guard let first = bucket.first, let last = bucket.last else { return }
+            series.append(RunChartPoint(elapsed: (first.0 + last.0) / 2, value: bucket.map(\.1).reduce(0, +) / Double(bucket.count)))
+            bucket = []
+        }
+        for point in points {
+            if point.0 >= bucketEnd {
+                flush()
+                bucketEnd = point.0 + windowSeconds
+            }
+            bucket.append(point)
+        }
+        flush()
+        return series
+    }
+
     /// Heart rate thinned to roughly one point per `windowSeconds`, averaged.
     public static func heartRateSeries(_ samples: [HeartRateSample], windowSeconds: Double = 30) -> [RunChartPoint] {
         guard !samples.isEmpty else { return [] }
@@ -278,3 +302,31 @@ public enum TrainingHistory {
         }
     }
 }
+
+/// Puts two series with different units (pace and elevation) on one 0–1 chart, so they can
+/// be overlaid, and maps chart positions back to real values for the axis labels.
+public struct OverlayScale: Equatable, Sendable {
+    public var low: Double
+    public var high: Double
+    /// Pace: a faster (lower) value sits higher on the chart.
+    public var flipped: Bool
+
+    /// `minimumSpan` keeps a flat line flat (a 2 m wobble doesn't fill the chart).
+    public init(values: [Double], flipped: Bool = false, minimumSpan: Double = 0) {
+        let low = values.min() ?? 0, high = values.max() ?? 1
+        let pad = max(minimumSpan - (high - low), 0) / 2
+        self.low = low - pad
+        self.high = max(high + pad, low - pad + 0.000_001)
+        self.flipped = flipped
+    }
+
+    public func position(_ value: Double) -> Double {
+        let unit = (value - low) / (high - low)
+        return flipped ? 1 - unit : unit
+    }
+
+    public func value(at position: Double) -> Double {
+        low + (flipped ? 1 - position : position) * (high - low)
+    }
+}
+

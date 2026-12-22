@@ -32,6 +32,12 @@ struct RunDetailView: View {
                 if pace.count >= 3 { RunLineChart(title: "Pace", points: pace, kind: .pace(units)) }
                 let heartRate = RunAnalysis.heartRateSeries(log.heartRateSamples)
                 if heartRate.count >= 3 { RunLineChart(title: "Heart rate", points: heartRate, kind: .heartRate) }
+                let elevation = log.isImportedFromStrava ? [] : RunAnalysis.elevationSeries(route: route)
+                if elevation.count >= 3 {
+                    RunLineChart(title: "Elevation", points: elevation, kind: .elevation(units),
+                                 subtitle: RunAnalysis.elevationGain(route: route).map { "\(format.elevation($0)) climbed" })
+                    if pace.count >= 3 { PaceElevationChart(pace: pace, elevation: elevation, units: units) }
+                }
                 if log.heartRateSamples.count >= 3 { HeartRateZonesCard(samples: log.heartRateSamples) }
                 CadenceCard(samples: log.stepSamples, splits: log.splits, units: units)
                 if !log.splits.isEmpty { splitsCard }
@@ -212,11 +218,13 @@ struct RunLineChart: View {
         case pace(UnitSystem)
         case heartRate
         case cadence
+        case elevation(UnitSystem)
     }
 
     let title: String
     let points: [RunChartPoint]
     let kind: Kind
+    var subtitle: String? = nil
     @State private var selectedMinute: Double?
 
     private var color: Color {
@@ -224,6 +232,7 @@ struct RunLineChart: View {
         case .pace: return KXColor.run
         case .heartRate: return KXColor.ink
         case .cadence: return KXColor.inkSecondary
+        case .elevation: return KXColor.success
         }
     }
 
@@ -232,6 +241,7 @@ struct RunLineChart: View {
         case .pace(let units): return Units.formatPace(Pace(secondsPerKm: value), units: units) + Units.paceUnitLabel(units)
         case .heartRate: return "\(Int(value.rounded())) bpm"
         case .cadence: return "\(Int(value.rounded())) spm"
+        case .elevation(let units): return DisplayFormat(units: units).elevation(value)
         }
     }
 
@@ -241,11 +251,18 @@ struct RunLineChart: View {
     }
 
     private var isPace: Bool { if case .pace = kind { return true } else { return false } }
+    private var isElevation: Bool { if case .elevation = kind { return true } else { return false } }
+    /// The bottom of the elevation fill (a little under the lowest point).
+    private var floor: Double {
+        let values = points.map(\.value)
+        guard let low = values.min(), let high = values.max() else { return 0 }
+        return low - max((high - low) * 0.15, 2)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: KXSpacing.sm) {
             HStack {
-                KXSectionHeader(title, subtitle: isPace ? "Higher is faster" : nil)
+                KXSectionHeader(title, subtitle: isPace ? "Higher is faster" : subtitle)
                 Spacer()
                 if let selected {
                     VStack(alignment: .trailing, spacing: 0) {
@@ -255,6 +272,14 @@ struct RunLineChart: View {
                 }
             }
             Chart {
+                if isElevation {
+                    ForEach(points) { point in
+                        AreaMark(x: .value("Minutes", point.elapsed / 60),
+                                 yStart: .value("Floor", floor), yEnd: .value(title, point.value))
+                            .foregroundStyle(color.opacity(0.18))
+                            .interpolationMethod(.monotone)
+                    }
+                }
                 ForEach(points) { point in
                     LineMark(x: .value("Minutes", point.elapsed / 60), y: .value(title, point.value))
                         .foregroundStyle(color)
@@ -283,7 +308,7 @@ struct RunLineChart: View {
                     AxisValueLabel {
                         if let number = value.as(Double.self) {
                             Text(isPace ? display(number).replacingOccurrences(of: "/km", with: "").replacingOccurrences(of: "/mi", with: "")
-                                        : "\(Int(number))")
+                                        : isElevation ? display(number) : "\(Int(number))")
                         }
                     }
                 }
