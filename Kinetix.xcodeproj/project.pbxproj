@@ -34,6 +34,7 @@
 		18D2001B367CEEC45F7F912C /* GymPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ADEE8B7A09ECDA0C2B7F0B6 /* GymPreferences.swift */; };
 		1AC8C576044C6F8943D0AF01 /* KXColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18F5261D8A4C543FC07B8C9C /* KXColor.swift */; };
 		1B3C3B5BEC535848B04D4F04 /* GarminView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FE0936484F36B69A2CADB66 /* GarminView.swift */; };
+		1BB6859D26C98B73117A7F3C /* PaceElevationChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33AC25797558FDDD2B9B7EB6 /* PaceElevationChart.swift */; };
 		1F95250C613E0A7D8A4554CD /* BodyTrendsCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 323CD1BD2C46DFA7ABF6075A /* BodyTrendsCard.swift */; };
 		206F2C15785968438951E0FA /* FormService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7345817CFB044E76A6D87524 /* FormService.swift */; };
 		216F5523D8A55BAAAE128F93 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B86E9E847C741EE0B68892BC /* Assets.xcassets */; };
@@ -56,6 +57,7 @@
 		35A9C20CFE3387AE07A0A74C /* FunctionalSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE8F10FE3750DC14ACEB8847 /* FunctionalSetupView.swift */; };
 		37B21679678E89A736FD8B1E /* WhatsNewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04BC7D19743BCA30699E21EE /* WhatsNewTests.swift */; };
 		3921FB3BB2EAAF2947149383 /* RunningTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C84DA922A20A75071A52DA3 /* RunningTools.swift */; };
+		3A540894209B8D4554B86515 /* RunWrapUpView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 339C3B4A992E7EA25572908C /* RunWrapUpView.swift */; };
 		3BA7B0D8E3246A972E9AC7EC /* AppleWorkoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 439D2C302B82261D65FFCAFE /* AppleWorkoutView.swift */; };
 		3C6F7C2B9C73500FAB98611A /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 802622121BE8CA378EC34BEB /* SettingsView.swift */; };
 		3C7556B959F1D015AAC35685 /* HomeWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09F31049BEE6448D25F4EED4 /* HomeWidgets.swift */; };
@@ -354,6 +356,8 @@
 		325D39D3C463CAE911C0A916 /* BarlowCondensed-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "BarlowCondensed-Bold.ttf"; sourceTree = "<group>"; };
 		3262E1031AC88DFAE24E19EB /* TrainingNotificationsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingNotificationsTests.swift; sourceTree = "<group>"; };
 		3324BC4178F9C48599831EB1 /* ActivityScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityScreen.swift; sourceTree = "<group>"; };
+		339C3B4A992E7EA25572908C /* RunWrapUpView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunWrapUpView.swift; sourceTree = "<group>"; };
+		33AC25797558FDDD2B9B7EB6 /* PaceElevationChart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaceElevationChart.swift; sourceTree = "<group>"; };
 		3880708490C8993B63991C6A /* IntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntegrationTests.swift; sourceTree = "<group>"; };
 		3996EB82CA6A8C8F088B7F7C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		3B10B836FC2E4AEEC540DDAA /* FriendChallengesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendChallengesView.swift; sourceTree = "<group>"; };
@@ -651,6 +655,7 @@
 				6C2EA68482CAC97C59AD0374 /* BestEffortsCard.swift */,
 				F546C371EF13550E9BC3897E /* ExerciseHistoryView.swift */,
 				6CB156067CAAF579368CC276 /* LoadTrendCard.swift */,
+				33AC25797558FDDD2B9B7EB6 /* PaceElevationChart.swift */,
 				FDEA8E0117067D2B63AEBCEC /* ProgressHighlights.swift */,
 				68BA25507C64D36A65136666 /* ProgressSummaryView.swift */,
 				AB63E4848B35BB437454824E /* RunDetailView.swift */,
@@ -675,6 +680,7 @@
 				A29407132DCE8269B5454E50 /* RunListView.swift */,
 				CA5D6CF5603F5F36C55E51A3 /* RunLiveView.swift */,
 				B9816665D38BFB8C7D3C8793 /* RunWorkoutManager.swift */,
+				339C3B4A992E7EA25572908C /* RunWrapUpView.swift */,
 				D4279740084F6D852D0D6FA4 /* WatchStore.swift */,
 				7FC7B8CFBB1CC7D4D8B15ED0 /* WatchTheme.swift */,
 			);
@@ -1417,6 +1423,7 @@
 				B29A94D91EADFC17D2BA06B6 /* OnboardingModel.swift in Sources */,
 				B3732468744D9B820C1E44A5 /* OnboardingSteps.swift in Sources */,
 				BC6C947552CF98A62CE6777C /* OwnWorkoutsCard.swift in Sources */,
+				1BB6859D26C98B73117A7F3C /* PaceElevationChart.swift in Sources */,
 				12D872ADCBB025ADE604F9BA /* PaceUpdateCard.swift in Sources */,
 				7AC10FAFB65860215645CCEA /* PausePlanViews.swift in Sources */,
 				76C3D74B1A22CA6A454E7A59 /* PeopleView.swift in Sources */,
@@ -1518,6 +1525,7 @@
 				6B6C655E71CA57EA30150748 /* RunListView.swift in Sources */,
 				472AAFBD4EF97300B0F82965 /* RunLiveView.swift in Sources */,
 				22851E1FF85868FF37945C3E /* RunWorkoutManager.swift in Sources */,
+				3A540894209B8D4554B86515 /* RunWrapUpView.swift in Sources */,
 				7CA88CFE8439E3F9F876A122 /* WatchStore.swift in Sources */,
 				68F0CC2514E99AB0B39808CF /* WatchTheme.swift in Sources */,
 			);
