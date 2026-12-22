@@ -3,14 +3,14 @@ import TrainingEngine
 
 /// The route's outline (unit-square points), drawn to fit its frame.
 struct RouteOutlineShape: Shape {
-    let points: [RouteShape.Point]
+    let points: [RouteOutlinePoints.Point]
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
         guard let first = points.first else { return path }
         let side = min(rect.width, rect.height)
         let origin = CGPoint(x: rect.midX - side / 2, y: rect.midY - side / 2)
-        func place(_ p: RouteShape.Point) -> CGPoint { CGPoint(x: origin.x + p.x * side, y: origin.y + p.y * side) }
+        func place(_ p: RouteOutlinePoints.Point) -> CGPoint { CGPoint(x: origin.x + p.x * side, y: origin.y + p.y * side) }
         path.move(to: place(first))
         for point in points.dropFirst() { path.addLine(to: place(point)) }
         return path

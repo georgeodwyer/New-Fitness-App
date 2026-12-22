@@ -30,7 +30,7 @@ public struct RunWrapUp: Codable, Equatable, Sendable {
     public var timeInTargetFraction: Double?
     public var parts: [Part]
     /// The route in a unit square, north up (empty indoors or without GPS).
-    public var outline: [RouteShape.Point]
+    public var outline: [RouteOutlinePoints.Point]
 
     /// Seconds per km either side of a target that still count as on target.
     public static let leewaySecondsPerKm = 5.0
@@ -45,7 +45,7 @@ public struct RunWrapUp: Codable, Equatable, Sendable {
         averageHeartRate = summary.averageHeartRate
         timeInTargetFraction = summary.timeInTargetFraction
         parts = Self.parts(summary.segments)
-        outline = RouteShape.outline(summary.route)
+        outline = RouteOutlinePoints.outline(summary.route)
     }
 
     /// Every part that was run. With several reps, the recoveries between them are left out
@@ -88,7 +88,7 @@ extension SegmentKind {
 }
 
 /// A route's shape for drawing small (feed cards, the watch).
-public enum RouteShape {
+public enum RouteOutlinePoints {
     public struct Point: Codable, Equatable, Sendable {
         public var x: Double
         public var y: Double

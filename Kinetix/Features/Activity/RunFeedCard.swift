@@ -87,6 +87,6 @@ enum RouteOutlineCache {
     }
 
     static func outline(_ route: [RoutePoint]) -> [CGPoint] {
-        RouteShape.outline(route).map { CGPoint(x: $0.x, y: $0.y) }
+        RouteOutlinePoints.outline(route).map { CGPoint(x: $0.x, y: $0.y) }
     }
 }
