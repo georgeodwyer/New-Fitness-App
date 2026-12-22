@@ -68,14 +68,12 @@ struct WorkoutBuilderView: View {
                     .onMove { offsets, destination in
                         workout.blocks[blockIndex].steps.move(fromOffsets: offsets, toOffset: destination)
                     }
-                    if block.repeats > 1 || block.steps.contains(where: { $0.kind == .work }) {
-                        Button {
-                            workout.blocks[blockIndex].steps.append(
-                                WorkoutStep(kind: .recovery, length: .duration(seconds: 90)))
-                        } label: {
-                            Label("Add step to this block", systemImage: "plus")
-                        }
+                    Button {
+                        withAnimation { workout.blocks[blockIndex].steps.append(Self.nextStep(in: block)) }
+                    } label: {
+                        Label("Add step to this block", systemImage: "plus")
                     }
+                    .accessibilityIdentifier("builder.addStep.\(blockIndex)")
                 } header: {
                     HStack {
                         Text(blockTitle(block))
@@ -189,6 +187,26 @@ struct WorkoutBuilderView: View {
             Text(name).font(KXFont.caption).foregroundStyle(KXColor.inkSecondary)
         }
         .accessibilityHidden(true)
+    }
+
+    /// The step "Add step to this block" adds. A repeat block gets a recovery; any other
+    /// block (a progression, say) gets a copy of its last step, carrying on the pace
+    /// trend of its last two steps, so 6:15 → 6:00 → 5:45 adds 5:30.
+    static func nextStep(in block: RunBlock) -> WorkoutStep {
+        if block.repeats > 1 || block.steps.contains(where: { $0.kind == .work }) {
+            return WorkoutStep(kind: .recovery, length: .duration(seconds: 90))
+        }
+        guard let last = block.steps.last else {
+            return WorkoutStep(kind: .steady, length: .distance(meters: 1000))
+        }
+        var next = WorkoutStep(kind: last.kind, length: last.length, target: last.target)
+        if block.steps.count >= 2,
+           case .single(let before) = block.steps[block.steps.count - 2].target,
+           case .single(let now) = last.target {
+            let seconds = now.secondsPerKm + (now.secondsPerKm - before.secondsPerKm)
+            next.target = .single(Pace(secondsPerKm: min(max(seconds, 150), 900)))
+        }
+        return next
     }
 
     private func add(_ kind: SegmentKind, _ length: SegmentLength) {
