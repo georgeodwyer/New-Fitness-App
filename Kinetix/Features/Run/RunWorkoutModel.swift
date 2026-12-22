@@ -241,6 +241,8 @@ final class RunWorkoutModel {
     /// The speed the treadmill is set to (km/h), for "set speed" distance.
     private(set) var treadmillSpeedKmh: Double = 10
     @ObservationIgnored private let pedometer = CMPedometer()
+    @ObservationIgnored private let altimeter = CMAltimeter()
+    @ObservationIgnored private var altitudeFuser = AltitudeFuser()
     @ObservationIgnored private var pedometerMeters: Double = 0
     /// Treadmill with the watch on: its distance (from its motion sensors) beats the phone's steps.
     @ObservationIgnored private var watchMeters: Double?
@@ -318,6 +320,16 @@ final class RunWorkoutModel {
 
     /// The phone's step counter, for every run: steps for cadence and stride length, and on a
     /// treadmill (step-counter distance) the distance too. Not on simulated GPS runs.
+    /// The barometer, for accurate climbs on outdoor runs (see `AltitudeFuser`).
+    private func startBarometer() {
+        guard !isTreadmill, !isSimulated, CMAltimeter.isRelativeAltitudeAvailable() else { return }
+        altimeter.startRelativeAltitudeUpdates(to: .main) { [weak self] data, _ in
+            guard let data else { return }
+            let meters = data.relativeAltitude.doubleValue
+            Task { @MainActor in self?.altitudeFuser.barometer(meters) }
+        }
+    }
+
     private func startStepCounter(at now: Date) {
         guard !(isSimulated && !isTreadmill), CMPedometer.isStepCountingAvailable() else { return }
         pedometer.startUpdates(from: now) { [weak self] data, _ in
@@ -459,6 +471,7 @@ final class RunWorkoutModel {
         phase = .running
         handle(engine.start(at: now))
         startStepCounter(at: now)
+        startBarometer()
         if isTreadmill {
             startTreadmill(at: now)
         } else {
@@ -608,6 +621,7 @@ final class RunWorkoutModel {
         timer = nil
         endBluetoothTreadmill()
         pedometer.stopUpdates()
+        altimeter.stopRelativeAltitudeUpdates()
         gps?.stop()
         simulator?.stop()
         voice.stop()
@@ -634,6 +648,7 @@ final class RunWorkoutModel {
         timer?.invalidate()
         endBluetoothTreadmill()
         pedometer.stopUpdates()
+        altimeter.stopRelativeAltitudeUpdates()
         gps?.stop()
         simulator?.stop()
         metronome.stop()
@@ -762,9 +777,11 @@ final class RunWorkoutModel {
         return clockOrigin.addingTimeInterval(Date.now.timeIntervalSince(realOrigin) * speed)
     }
 
-    private func receive(_ sample: LocationSample) {
-        if sample.horizontalAccuracy >= 0 && sample.horizontalAccuracy <= 30 { hasGPSFix = true }
+    private func receive(_ gpsSample: LocationSample) {
+        if gpsSample.horizontalAccuracy >= 0 && gpsSample.horizontalAccuracy <= 30 { hasGPSFix = true }
         guard phase == .running else { return }
+        var sample = gpsSample
+        sample.altitude = altitudeFuser.fuse(gps: gpsSample.altitude)
         handle(engine.addLocation(sample))
         snapshot = engine.snapshot()
         // Something happened (new step, cue, split): tell the watch now rather than on the next tick.

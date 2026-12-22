@@ -95,8 +95,8 @@ public enum RunAnalysis {
 
     /// Metres climbed, counting only rises of more than `threshold` metres (so GPS altitude
     /// jitter isn't counted). nil when the run has no altitude.
-    public static func elevationGain(route: [RoutePoint], threshold: Double = 3) -> Double? {
-        let altitudes = route.compactMap(\.altitude)
+    public static func elevationGain(route: [RoutePoint], threshold: Double = 3, smoothingSeconds: Double = 60) -> Double? {
+        let altitudes = smoothedAltitudes(route, windowSeconds: smoothingSeconds)
         guard altitudes.count >= 2 else { return nil }
         var gain = 0.0
         var low = altitudes[0], high = altitudes[0]
@@ -166,6 +166,29 @@ public enum RunAnalysis {
             windowEnd = route[index].elapsed + windowSeconds
         }
         return points
+    }
+
+    /// Altitudes averaged over `windowSeconds` centred on each point, so GPS height's
+    /// second-to-second wobble (a few metres even on the flat) isn't counted as climbing.
+    static func smoothedAltitudes(_ route: [RoutePoint], windowSeconds: Double) -> [Double] {
+        let points = route.compactMap { point in point.altitude.map { (time: point.elapsed, height: $0) } }
+        guard windowSeconds > 0, points.count > 2 else { return points.map(\.height) }
+        let half = windowSeconds / 2
+        var smoothed: [Double] = []
+        smoothed.reserveCapacity(points.count)
+        var low = 0, high = 0, sum = 0.0
+        for point in points {
+            while high < points.count, points[high].time <= point.time + half {
+                sum += points[high].height
+                high += 1
+            }
+            while points[low].time < point.time - half {
+                sum -= points[low].height
+                low += 1
+            }
+            smoothed.append(sum / Double(high - low))
+        }
+        return smoothed
     }
 
     /// Height above sea level through the run (metres), averaged over windows of
@@ -327,6 +350,40 @@ public struct OverlayScale: Equatable, Sendable {
 
     public func value(at position: Double) -> Double {
         low + (flipped ? 1 - position : position) * (high - low)
+    }
+}
+
+/// Height from the barometer, held to GPS height. The barometer measures rises and falls
+/// to about a metre but drifts as the weather changes air pressure; GPS height doesn't
+/// drift but wobbles by metres. So the barometer gives the shape and GPS slowly corrects
+/// its level (taking minutes, so GPS wobble doesn't come back in).
+public struct AltitudeFuser: Sendable {
+    /// The barometer's latest change in height since it started (metres).
+    private var relative: Double?
+    /// Added to `relative` to give height above sea level.
+    private var offset: Double?
+    /// How much of the gap to GPS is closed at each GPS reading (about once a second).
+    public var correction: Double
+
+    public init(correction: Double = 0.002) {
+        self.correction = correction
+    }
+
+    public mutating func barometer(_ relativeMeters: Double) {
+        relative = relativeMeters
+    }
+
+    /// The height to record with a GPS fix: barometer-led when it's running, else GPS's own.
+    public mutating func fuse(gps: Double?) -> Double? {
+        guard let relative else { return gps }
+        guard var offset else {
+            guard let gps else { return nil }
+            self.offset = gps - relative
+            return gps
+        }
+        if let gps { offset += (gps - (relative + offset)) * correction }
+        self.offset = offset
+        return relative + offset
     }
 }
 

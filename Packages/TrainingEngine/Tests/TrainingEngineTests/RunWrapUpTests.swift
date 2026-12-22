@@ -64,3 +64,39 @@ final class ElevationChartTests: XCTestCase {
         XCTAssertEqual(flat.high - flat.low, 20, accuracy: 0.0001)
     }
 }
+
+final class ElevationAccuracyTests: XCTestCase {
+    /// 75 minutes over three 22 m hills (66 m of real climbing) with GPS-style height
+    /// wobble: smoothing keeps the climb close to the real figure.
+    func testSmoothingStopsGPSWobbleAddingClimb() {
+        var seed: UInt64 = 42
+        func random() -> Double {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Double(seed >> 11) / Double(1 << 53) - 0.5
+        }
+        let n = 4500
+        var wobble = 0.0
+        let route = (0..<n).map { i -> RoutePoint in
+            let real = 20 - 11 * cos(Double(i) / Double(n) * 2 * .pi * 3)
+            wobble = 0.9 * wobble + random() * 2.4
+            return RoutePoint(latitude: 51.5, longitude: -0.1, elapsed: Double(i), altitude: real + wobble)
+        }
+        let raw = RunAnalysis.elevationGain(route: route, smoothingSeconds: 0) ?? 0
+        let smoothed = RunAnalysis.elevationGain(route: route) ?? 0
+        XCTAssertGreaterThan(raw, 75)
+        XCTAssertEqual(smoothed, 66, accuracy: 10)
+    }
+
+    func testBarometerGivesTheShapeAndGPSTheLevel() {
+        var fuser = AltitudeFuser(correction: 0.01)
+        XCTAssertEqual(fuser.fuse(gps: 30), 30, "no barometer yet: GPS as it is")
+        fuser.barometer(0)
+        XCTAssertEqual(fuser.fuse(gps: 34) ?? 0, 34, accuracy: 0.001, "first reading sets the level")
+        fuser.barometer(5)
+        // GPS wobbles 6 m; the barometer says +5 m: the height follows the barometer.
+        XCTAssertEqual(fuser.fuse(gps: 45) ?? 0, 39.06, accuracy: 0.01)
+        // Over many readings the level settles where GPS averages.
+        for i in 0..<2000 { _ = fuser.fuse(gps: i.isMultiple(of: 2) ? 33 : 37) }
+        XCTAssertEqual(fuser.fuse(gps: 35) ?? 0, 35, accuracy: 0.3)
+    }
+}
