@@ -121,6 +121,7 @@
 		7F4BE93BDAD0DEA367F2C076 /* SharedWorkoutFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1F6A3AF8CAC48C2E5E27BB3 /* SharedWorkoutFile.swift */; };
 		7F6C3F91173E450852BB2B7C /* WorkoutEditService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E84B289743F4727A53D8FF5 /* WorkoutEditService.swift */; };
 		80A66EE79053B4E0B2BC11DF /* BestEffortsCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C2EA68482CAC97C59AD0374 /* BestEffortsCard.swift */; };
+		878BB1BCB881FB7A701EB4E9 /* RecoveryReadingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB7F2AEB8FE94EAFECC6B6B7 /* RecoveryReadingTests.swift */; };
 		88465AEC1E20712F14D487A7 /* AchievementsCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F46190B293DDB860E13E1D8 /* AchievementsCard.swift */; };
 		8B54A4325A9E7F601F01144F /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D0A8758A0E38811D70F3371 /* HomeView.swift */; };
 		8B591D9BB2497AB6F03A5E2E /* RunService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C49960012FF421B7459C2F62 /* RunService.swift */; };
@@ -538,6 +539,7 @@
 		F823128F6113921A9181667C /* WatchScreensView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchScreensView.swift; sourceTree = "<group>"; };
 		F90D4CAA5435C52D08225A30 /* KinetixWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = KinetixWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		F9EF7A413E02C034E532B5F8 /* PaceUpdateCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaceUpdateCard.swift; sourceTree = "<group>"; };
+		FB7F2AEB8FE94EAFECC6B6B7 /* RecoveryReadingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecoveryReadingTests.swift; sourceTree = "<group>"; };
 		FBD1EC7B590507984CB24489 /* BackgroundRefresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundRefresh.swift; sourceTree = "<group>"; };
 		FDEA8E0117067D2B63AEBCEC /* ProgressHighlights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressHighlights.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -836,6 +838,7 @@
 				3880708490C8993B63991C6A /* IntegrationTests.swift */,
 				CD05F4DDF2E3BCB21AE7455E /* PersistenceTests.swift */,
 				85DC3ED0960A484ACB127C77 /* RecordTests.swift */,
+				FB7F2AEB8FE94EAFECC6B6B7 /* RecoveryReadingTests.swift */,
 				A6D1D0ED0DB03CD0353CFE18 /* RouteModelTests.swift */,
 				0147DFFEB3CB167E9DF43A4B /* RunServiceTests.swift */,
 				857D65AD8663F006DA098AF7 /* StravaImportTests.swift */,
@@ -1544,6 +1547,7 @@
 				A37859534B61490F5D344E6B /* IntegrationTests.swift in Sources */,
 				90CD0CC8516E0A04C6BA5AFD /* PersistenceTests.swift in Sources */,
 				67E40FA365E4371536043DA4 /* RecordTests.swift in Sources */,
+				878BB1BCB881FB7A701EB4E9 /* RecoveryReadingTests.swift in Sources */,
 				B7AD8F90B5F92D126482BD26 /* RouteModelTests.swift in Sources */,
 				3FA853E7300E79023E932CCF /* RunServiceTests.swift in Sources */,
 				ACC819641399A2B31747E214 /* StravaImportTests.swift in Sources */,
