@@ -19,12 +19,17 @@ struct StrainCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: KXSpacing.md) {
             HStack(alignment: .center, spacing: KXSpacing.md) {
+                if !showsReadings { Spacer(minLength: 0) }
                 WatchFaceDial(recovery: report.recovery, strain: report.today.strain, target: report.target,
                               legs: report.legs.status, isWaitingForLastNight: isWaitingForLastNight)
                     .frame(width: dialSize, height: dialSize)
                     .accessibilityIdentifier("dashboard.recoveryBreakdown")
-                readingRows
-                    .frame(maxWidth: .infinity)
+                if showsReadings {
+                    readingRows
+                        .frame(maxWidth: .infinity)
+                } else {
+                    Spacer(minLength: 0)
+                }
             }
             if isWaitingForLastNight {
                 VStack(spacing: KXSpacing.xs) {
@@ -54,10 +59,23 @@ struct StrainCard: View {
         }
     }
 
+    /// The readings beside the dial. Once we've stopped waiting for last night, readings Health
+    /// hasn't sent are left out rather than shown as dashes.
+    private var shownReadings: [RecoveryReading] {
+        RecoveryReading.shown(RecoveryReading.live(health: health, recovery: report.recovery, waiting: isWaitingForLastNight),
+                              waiting: isWaitingForLastNight)
+    }
+
+    /// With Health connected but none of its readings in (after "Don't wait"), the dial sits alone
+    /// in the middle of the card. Without Health, the prompt to check in or connect stays.
+    private var showsReadings: Bool {
+        !(health.isConnected && shownReadings.isEmpty)
+    }
+
     /// Sleep, HRV and resting heart rate as slim rows, each with an arrow against your usual.
     /// Without Apple Health: the parts of your check-in.
     @ViewBuilder private var readingRows: some View {
-        let readings = RecoveryReading.live(health: health, recovery: report.recovery, waiting: isWaitingForLastNight)
+        let readings = shownReadings
         if readings.isEmpty {
             Text("Check in each morning, or connect Apple Health, for your recovery score.")
                 .font(KXFont.caption)
@@ -359,6 +377,12 @@ struct RecoveryReading: Identifiable {
                 .minimumScaleFactor(0.8)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// Which readings to show beside the dial: all of them while waiting for last night (each says
+    /// "waiting"), otherwise only the ones with a value.
+    static func shown(_ readings: [RecoveryReading], waiting: Bool) -> [RecoveryReading] {
+        waiting ? readings : readings.filter { $0.value != "–" }
     }
 
     /// HRV, resting heart rate and last night's sleep, straight from Health, so they show even
