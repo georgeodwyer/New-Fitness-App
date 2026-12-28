@@ -397,6 +397,12 @@ struct RecoveryReading: Identifiable {
             result.append(RecoveryReading(label: "HRV", value: "\(Int(hrv.today.rounded()))", unit: "ms",
                                           note: percent == 0 ? "Your usual" : "\(percent > 0 ? "▲" : "▼") \(abs(percent))% vs usual",
                                           noteColor: percent == 0 ? KXColor.inkSecondary : (percent > 0 ? KXColor.success : KXColor.warning)))
+        } else if let ms = health.hrvLastNight {
+            // Last night's reading is in, but there aren't enough nights yet to know your usual.
+            let needed = BalanceRules.current.recovery.hrvMinimumReadings
+            result.append(RecoveryReading(label: "HRV", value: "\(Int(ms.rounded()))", unit: "ms",
+                                          note: "Learning your usual · \(min(health.hrvNightsSoFar, needed)) of \(needed) nights",
+                                          noteColor: KXColor.inkSecondary))
         } else {
             result.append(RecoveryReading(label: "HRV", value: "–", unit: "", note: missing, noteColor: KXColor.inkSecondary))
         }

@@ -30,6 +30,15 @@ final class HealthService {
     private(set) var restingHeartRate: RestingHeartRateSignal?
     /// Last night's HRV compared with usual (nil without enough data).
     private(set) var hrv: HRVSignal?
+    /// Last night's HRV in ms, even before there are enough nights to know your usual.
+    var hrvLastNight: Double? {
+        guard let last = metricDays[.hrv]?.last, Calendar.kinetix.isDateInToday(last.date) else { return nil }
+        return last.value
+    }
+    /// Nights of HRV before last night (towards the nights needed to know your usual).
+    var hrvNightsSoFar: Int {
+        (metricDays[.hrv] ?? []).filter { !Calendar.kinetix.isDateInToday($0.date) }.count
+    }
     /// Daily values for the last 30 days, per metric (missing days left out).
     private(set) var metricDays: [HealthMetric: [HealthDay]] = [:]
     /// True when Kinetix hasn't yet asked for some of the Health data it can show
@@ -326,7 +335,7 @@ final class HealthService {
         guard let samples = try? await descriptor.result(for: store) else { return [] }
         let unit = Self.unit(for: metric)
         return SleepReadings.days(samples.map { (date: $0.startDate, value: $0.quantity.doubleValue(for: unit)) },
-                                  asleep: asleep, calendar: calendar)
+                                  asleep: asleep, calendar: calendar, wholeNight: true)
     }
 
     /// One value per day: the total for steps and energy, the average for readings.

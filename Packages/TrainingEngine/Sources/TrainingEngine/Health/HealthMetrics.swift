@@ -337,15 +337,29 @@ extension SleepNights {
 public enum SleepReadings {
     /// `minimumReadings`: a night needs at least this many readings while asleep to count (a
     /// night whose readings haven't all synced yet isn't used).
+    /// `wholeNight`: count readings from 30 minutes before falling asleep to 30 minutes after
+    /// waking, including brief wake-ups in between (for sparse readings like HRV, which an Apple
+    /// Watch takes only a few times a night). A night with sleep but no readings in that span then
+    /// falls back to the overnight window too.
     public static func days(_ readings: [(date: Date, value: Double)], asleep: [Date: [DateInterval]], calendar: Calendar,
-                            fallbackToOvernight: Bool = true, minimumReadings: Int = 1) -> [HealthDay] {
+                            fallbackToOvernight: Bool = true, minimumReadings: Int = 1,
+                            wholeNight: Bool = false) -> [HealthDay] {
         var byDay: [Date: [Double]] = [:]
         var noSleep: [(date: Date, value: Double)] = []
+        let padding: TimeInterval = 30 * 60
         for reading in readings where reading.value > 0 {
             let night = calendar.startOfDay(for: reading.date.addingTimeInterval(6 * 3600))
             if let periods = asleep[night] {
-                if periods.contains(where: { $0.start <= reading.date && reading.date <= $0.end }) {
+                let counts: Bool
+                if wholeNight, let first = periods.map(\.start).min(), let last = periods.map(\.end).max() {
+                    counts = first.addingTimeInterval(-padding) <= reading.date && reading.date <= last.addingTimeInterval(padding)
+                } else {
+                    counts = periods.contains(where: { $0.start <= reading.date && reading.date <= $0.end })
+                }
+                if counts {
                     byDay[night, default: []].append(reading.value)
+                } else if wholeNight {
+                    noSleep.append(reading)
                 }
             } else {
                 noSleep.append(reading)
@@ -354,7 +368,7 @@ public enum SleepReadings {
         var result = byDay.filter { $0.value.count >= minimumReadings }
             .map { HealthDay(date: $0.key, value: $0.value.reduce(0, +) / Double($0.value.count)) }
         if fallbackToOvernight {
-            let covered = Set(asleep.keys)
+            let covered = wholeNight ? Set(result.map(\.date)) : Set(asleep.keys)
             result += OvernightReadings.days(noSleep, calendar: calendar).filter { !covered.contains($0.date) }
         }
         return result.sorted { $0.date < $1.date }

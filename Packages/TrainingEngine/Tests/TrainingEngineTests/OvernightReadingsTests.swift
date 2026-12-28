@@ -51,4 +51,31 @@ final class OvernightReadingsTests: XCTestCase {
         let strict = SleepReadings.days([(at(28, 22), 50)], asleep: asleep, calendar: calendar, fallbackToOvernight: false)
         XCTAssertTrue(strict.isEmpty)
     }
+
+    func testWholeNightKeepsSparseReadingsFromWakeUpsAndFallsBack() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/London")!
+        func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+            calendar.date(from: DateComponents(year: 2026, month: 10, day: day, hour: hour, minute: minute))!
+        }
+        // Asleep 23:00–02:00 and 02:30–07:00 into the 28th; 23:00–07:00 into the 29th.
+        let sleep = [
+            SleepSample(source: "watch", start: at(27, 23), end: at(28, 2)),
+            SleepSample(source: "watch", start: at(28, 2, 30), end: at(28, 7)),
+            SleepSample(source: "watch", start: at(28, 23), end: at(29, 7))
+        ]
+        let asleep = SleepNights.periods(sleep, calendar: calendar)
+        let days = SleepReadings.days([
+            (at(27, 22, 45), 40),                  // just before falling asleep: counts
+            (at(28, 2, 15), 60),                   // brief wake-up: counts
+            (at(28, 7, 20), 50),                   // just after waking: counts
+            (at(28, 14), 99),                      // afternoon: never counts
+            (at(29, 9), 70)                        // 2 h after waking on the 29th, nothing in the night: fallback
+        ], asleep: asleep, calendar: calendar, wholeNight: true)
+        XCTAssertEqual(days.count, 2)
+        XCTAssertEqual(days[0].date, calendar.startOfDay(for: at(28, 12)))
+        XCTAssertEqual(days[0].value, 50)
+        XCTAssertEqual(days[1].date, calendar.startOfDay(for: at(29, 12)))
+        XCTAssertEqual(days[1].value, 70)
+    }
 }
