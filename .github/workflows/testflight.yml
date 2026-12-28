@@ -11,9 +11,9 @@ on:
 jobs:
   upload:
     name: Build and upload to TestFlight
-    # Intel Mac while GitHub's Apple-silicon Macs are short of capacity (jobs were waiting
-    # 15 minutes and being cancelled). Switch back to macos-latest once that clears.
-    runs-on: macos-15-intel
+    # Apple-silicon Mac. GitHub's Intel Macs ran short (Dec 2026: jobs waited 15 minutes
+    # and were cancelled without starting); if that happens here, try macos-15-intel.
+    runs-on: macos-15
     env:
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
