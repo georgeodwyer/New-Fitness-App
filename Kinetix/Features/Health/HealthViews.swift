@@ -158,6 +158,9 @@ struct TrendBadge: View {
             .lineLimit(2)
             .minimumScaleFactor(0.85)
             .fixedSize(horizontal: false, vertical: true)
+        } else if let calibration = trend.calibrationText {
+            Label(calibration, systemImage: "gauge.with.dots.needle.33percent")
+                .font(KXFont.caption2).foregroundStyle(KXColor.inkTertiary)
         } else {
             Text(Self.dateText(trend.latest.date)).font(KXFont.caption2).foregroundStyle(KXColor.inkTertiary)
         }

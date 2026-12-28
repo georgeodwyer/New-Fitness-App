@@ -110,6 +110,14 @@ public struct HealthDay: Codable, Equatable, Sendable {
     }
 }
 
+/// In the first days after signing up, readings compared with "your usual" have nothing to be
+/// compared with yet. This says so, and how far along it is: "Calibrating · 3 of 7 nights".
+public enum Calibration {
+    public static func note(have: Int, need: Int, unit: String) -> String {
+        "Calibrating · \(min(max(have, 0), need)) of \(need) \(unit)"
+    }
+}
+
 /// The latest value of a metric compared with the person's usual.
 public struct HealthTrend: Equatable, Sendable {
     public enum Direction: Equatable, Sendable { case up, down, steady }
@@ -120,6 +128,14 @@ public struct HealthTrend: Equatable, Sendable {
     public var usual: Double?
     public var average7: Double?
     public var average30: Double?
+    /// Readings in the 30 days before the latest (5 are needed for a usual).
+    public var daysBeforeLatest: Int = 0
+
+    /// "Calibrating · 2 of 5 days" until there's a usual to compare with.
+    public var calibrationText: String? {
+        guard usual == nil else { return nil }
+        return Calibration.note(have: daysBeforeLatest, need: 5, unit: metric == .sleep ? "nights" : "days")
+    }
 
     /// Change of the latest value against usual, as a fraction (0.1 = 10% higher).
     public var change: Double? {
@@ -168,7 +184,8 @@ public struct HealthTrend: Equatable, Sendable {
             let values = sorted.filter { $0.date >= start }.map(\.value)
             return values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
         }
-        return HealthTrend(metric: metric, latest: latest, usual: usual, average7: average(lastDays: 7), average30: average(lastDays: 30))
+        return HealthTrend(metric: metric, latest: latest, usual: usual, average7: average(lastDays: 7), average30: average(lastDays: 30),
+                           daysBeforeLatest: before.count)
     }
 
     public static func median(_ values: [Double]) -> Double {

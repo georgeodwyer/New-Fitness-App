@@ -36,8 +36,38 @@ final class HealthService {
         return last.value
     }
     /// Nights of HRV before last night (towards the nights needed to know your usual).
-    var hrvNightsSoFar: Int {
-        (metricDays[.hrv] ?? []).filter { !Calendar.kinetix.isDateInToday($0.date) }.count
+    var hrvNightsSoFar: Int { daysBeforeToday(.hrv) }
+    /// Today's resting heart rate from Apple Health, even before there's a usual to compare with.
+    var restingHeartRateToday: Double? {
+        guard let last = metricDays[.restingHeartRate]?.last, Calendar.kinetix.isDateInToday(last.date) else { return nil }
+        return last.value
+    }
+    /// Days of resting heart rate before today (towards the days needed to know your usual).
+    var restingHeartRateDaysSoFar: Int { daysBeforeToday(.restingHeartRate) }
+    /// Nights of sleep before last night (5 are needed to know your usual night).
+    var sleepNightsSoFar: Int { daysBeforeToday(.sleep) }
+
+    private func daysBeforeToday(_ metric: HealthMetric) -> Int {
+        (metricDays[metric] ?? []).filter { !Calendar.kinetix.isDateInToday($0.date) }.count
+    }
+
+    /// What's still calibrating in the first days (each "Calibrating · n of m …"), for the
+    /// readiness sheet. Empty once everything knows your usual, or without Health.
+    var calibrationNotes: [CalibrationItem] {
+        guard isConnected else { return [] }
+        var notes: [CalibrationItem] = []
+        let hrvNeeded = BalanceRules.current.recovery.hrvMinimumReadings
+        if hrv == nil, hrvNightsSoFar < hrvNeeded {
+            notes.append(CalibrationItem(name: "HRV", note: Calibration.note(have: hrvNightsSoFar, need: hrvNeeded, unit: "nights")))
+        }
+        let restingNeeded = RestingHeartRateSignal.minimumHistory
+        if restingHeartRate == nil, restingHeartRateDaysSoFar < restingNeeded {
+            notes.append(CalibrationItem(name: "Resting heart rate", note: Calibration.note(have: restingHeartRateDaysSoFar, need: restingNeeded, unit: "days")))
+        }
+        if usualSleepHours == nil, metricDays[.sleep] != nil {
+            notes.append(CalibrationItem(name: "Sleep", note: Calibration.note(have: sleepNightsSoFar, need: 5, unit: "nights")))
+        }
+        return notes
     }
     /// Daily values for the last 30 days, per metric (missing days left out).
     private(set) var metricDays: [HealthMetric: [HealthDay]] = [:]
@@ -515,4 +545,11 @@ final class HealthService {
     func stop(_ query: HKQuery?) {
         if let query { store?.stop(query) }
     }
+}
+
+/// One reading that's still calibrating: "HRV", "Calibrating · 3 of 7 nights".
+struct CalibrationItem: Identifiable {
+    let name: String
+    let note: String
+    var id: String { name }
 }

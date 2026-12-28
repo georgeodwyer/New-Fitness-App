@@ -96,6 +96,22 @@ private struct ReadingRow: View {
     let reading: RecoveryReading
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            row
+            if let calibration = reading.calibration {
+                Label(calibration, systemImage: "gauge.with.dots.needle.33percent")
+                    .font(KXFont.caption2)
+                    .foregroundStyle(KXColor.inkTertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .padding(.leading, KXSpacing.md)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(reading.label) \(reading.value) \(reading.unit). \(reading.calibration ?? reading.note)")
+    }
+
+    private var row: some View {
         HStack(spacing: KXSpacing.sm) {
             Text(reading.shortLabel.uppercased())
                 .font(KXFont.caption2)
@@ -117,8 +133,6 @@ private struct ReadingRow: View {
         .padding(.horizontal, KXSpacing.md)
         .padding(.vertical, 6)
         .overlay(Capsule().stroke(KXColor.border, lineWidth: 1))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(reading.label) \(reading.value) \(reading.unit). \(reading.note)")
     }
 }
 
@@ -334,6 +348,8 @@ struct RecoveryReading: Identifiable {
     let unit: String
     let note: String
     let noteColor: Color
+    /// "Calibrating · 3 of 7 nights" while there aren't enough days yet to know your usual.
+    var calibration: String? = nil
     var id: String { label }
 
     /// For the slim rows beside the dial.
@@ -397,12 +413,11 @@ struct RecoveryReading: Identifiable {
             result.append(RecoveryReading(label: "HRV", value: "\(Int(hrv.today.rounded()))", unit: "ms",
                                           note: percent == 0 ? "Your usual" : "\(percent > 0 ? "▲" : "▼") \(abs(percent))% vs usual",
                                           noteColor: percent == 0 ? KXColor.inkSecondary : (percent > 0 ? KXColor.success : KXColor.warning)))
-        } else if let ms = health.hrvLastNight {
+        } else if let ms = health.hrvLastNight, health.hrvNightsSoFar < BalanceRules.current.recovery.hrvMinimumReadings {
             // Last night's reading is in, but there aren't enough nights yet to know your usual.
-            let needed = BalanceRules.current.recovery.hrvMinimumReadings
+            let note = Calibration.note(have: health.hrvNightsSoFar, need: BalanceRules.current.recovery.hrvMinimumReadings, unit: "nights")
             result.append(RecoveryReading(label: "HRV", value: "\(Int(ms.rounded()))", unit: "ms",
-                                          note: "Learning your usual · \(min(health.hrvNightsSoFar, needed)) of \(needed) nights",
-                                          noteColor: KXColor.inkSecondary))
+                                          note: note, noteColor: KXColor.inkSecondary, calibration: note))
         } else {
             result.append(RecoveryReading(label: "HRV", value: "–", unit: "", note: missing, noteColor: KXColor.inkSecondary))
         }
@@ -411,14 +426,19 @@ struct RecoveryReading: Identifiable {
             result.append(RecoveryReading(label: rhr.isFromSleep ? "Sleeping HR" : "Resting HR", value: "\(Int(rhr.today.rounded()))", unit: "bpm",
                                           note: delta == 0 ? "Your usual" : "\(delta < 0 ? "▼" : "▲") \(abs(delta)) bpm",
                                           noteColor: delta == 0 ? KXColor.inkSecondary : (delta < 0 ? KXColor.success : KXColor.warning)))
+        } else if let bpm = health.restingHeartRateToday, health.restingHeartRateDaysSoFar < RestingHeartRateSignal.minimumHistory {
+            let note = Calibration.note(have: health.restingHeartRateDaysSoFar, need: RestingHeartRateSignal.minimumHistory, unit: "days")
+            result.append(RecoveryReading(label: "Resting HR", value: "\(Int(bpm.rounded()))", unit: "bpm",
+                                          note: note, noteColor: KXColor.inkSecondary, calibration: note))
         } else {
             result.append(RecoveryReading(label: "Resting HR", value: "–", unit: "", note: missing, noteColor: KXColor.inkSecondary))
         }
         if let hours = health.lastNightSleepHours {
             let minutes = Int((hours * 60).rounded())
+            let calibration = health.usualSleepHours == nil ? Calibration.note(have: health.sleepNightsSoFar, need: 5, unit: "nights") : nil
             let note = health.usualSleepHours.map { "\(Int((hours / $0 * 100).rounded()))% of usual" } ?? "last night"
             result.append(RecoveryReading(label: "Sleep", value: String(format: "%d:%02d", minutes / 60, minutes % 60), unit: "",
-                                          note: note, noteColor: KXColor.inkSecondary))
+                                          note: note, noteColor: KXColor.inkSecondary, calibration: calibration))
         } else {
             result.append(RecoveryReading(label: "Sleep", value: "–", unit: "",
                                           note: health.stoppedWaitingToday ? "not in yet" : missing, noteColor: KXColor.inkSecondary))
@@ -522,6 +542,7 @@ struct TodayBodyDetailView: View {
                 VStack(alignment: .leading, spacing: KXSpacing.xl) {
                     VStack(alignment: .leading, spacing: KXSpacing.md) {
                         KXSectionHeader("Recovery") { InfoButton(.recovery) }
+                        CalibrationSection(notes: HealthService.shared.calibrationNotes)
                         if let recovery = report.recovery {
                             RecoveryBreakdownSection(recovery: recovery)
                         } else {
@@ -538,6 +559,9 @@ struct TodayBodyDetailView: View {
                         Text(report.legs.status.advice)
                             .font(KXFont.callout).foregroundStyle(KXColor.inkSecondary)
                             .fixedSize(horizontal: false, vertical: true)
+                        if report.legs.usual == nil {
+                            CalibrationLabel("Calibrating · compared with standard levels until there are 2 weeks of training, then with your usual.")
+                        }
                     }
                     // Readiness in one place: the last days' exertion and body data from Apple Health.
                     DailyStrainChart(days: report.days, target: report.target)
@@ -646,7 +670,7 @@ struct WeekVsUsualBar: View {
             HStack {
                 Text("This week vs your usual").font(KXFont.captionEmphasis).foregroundStyle(KXColor.inkSecondary)
                 Spacer()
-                Text(ratio.map { "\(Int(($0 * 100).rounded()))%" } ?? "After 2 weeks")
+                Text(ratio.map { "\(Int(($0 * 100).rounded()))%" } ?? "Calibrating")
                     .font(KXFont.captionEmphasis.monospacedDigit())
                     .foregroundStyle(KXColor.ink)
             }
@@ -674,10 +698,52 @@ struct WeekVsUsualBar: View {
     }
 
     private var caption: String {
-        guard let ratio else { return "Your last 7 days against an average week of the last 4, once there's two weeks of training." }
+        guard let ratio else { return "Calibrating: your last 7 days against an average week of the last 4, once there's two weeks of training." }
         if ratio > normal.upperBound { return "A big jump on your usual week. Keep an eye on recovery: if it drops, starting a session offers a lighter version." }
         if ratio < normal.lowerBound { return "Lighter than usual: fine for a recovery week." }
         return "Green is a normal week (\(Int(normal.lowerBound * 100))–\(Int(normal.upperBound * 100))% of your usual)."
+    }
+}
+
+/// "Calibrating" in the first days after signing up: a gauge and why there's no comparison yet.
+struct CalibrationLabel: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Label(text, systemImage: "gauge.with.dots.needle.33percent")
+            .font(KXFont.caption)
+            .foregroundStyle(KXColor.inkSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// What's still calibrating (HRV, resting heart rate, sleep), and that each joins the recovery
+/// score once Kinetix knows your usual. Hidden once nothing is.
+struct CalibrationSection: View {
+    let notes: [CalibrationItem]
+
+    var body: some View {
+        if !notes.isEmpty {
+            VStack(alignment: .leading, spacing: KXSpacing.xs) {
+                Text("Calibrating your usual").font(KXFont.headline).foregroundStyle(KXColor.ink)
+                Text("Kinetix compares each reading with your own normal, so it needs a few days of data first. Until then, a reading still calibrating doesn't move your recovery score (sleep is scored against 7–9 hours).")
+                    .font(KXFont.caption).foregroundStyle(KXColor.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(notes) { item in
+                    HStack {
+                        Text(item.name).font(KXFont.captionEmphasis).foregroundStyle(KXColor.ink)
+                        Spacer()
+                        Text(item.note.replacingOccurrences(of: "Calibrating · ", with: ""))
+                            .font(KXFont.caption.monospacedDigit()).foregroundStyle(KXColor.inkSecondary)
+                    }
+                }
+            }
+            .padding(KXSpacing.md)
+            .background(KXColor.surfaceTint, in: RoundedRectangle(cornerRadius: 12))
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("readiness.calibrating")
+        }
     }
 }
 
