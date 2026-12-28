@@ -17,6 +17,12 @@ struct FunctionalLiveView: View {
             main.tag(1)
         }
         .tabViewStyle(.page)
+        // Crown forward is Next (same firm turn as on runs); back does nothing.
+        .modifier(CrownGesture(settings: workout.controls,
+                               isEnabled: frame.map { !$0.isFinished && !$0.nextDisabled } ?? false,
+                               symbol: { $0 == .forward ? "forward.end.fill" : nil },
+                               tint: { _ in WatchColor.accent },
+                               action: { _ in workout.functionalNext() }))
         .confirmationDialog("Stop showing this workout?", isPresented: $confirmEnd) {
             Button("Stop showing") { Task { await workout.end() } }
             Button("Keep going", role: .cancel) {}
@@ -69,6 +75,7 @@ struct FunctionalLiveView: View {
                     Label("Waiting for iPhone…", systemImage: "iphone.slash").font(.caption2).foregroundStyle(WatchColor.warning)
                 }
             }
+            .padding(.bottom, 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
@@ -105,12 +112,13 @@ struct FunctionalLiveView: View {
     }
 
     private var controls: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
+            LockButton()
             Button {
                 workout.functionalUndo()
             } label: {
                 Label("Undo", systemImage: "arrow.uturn.backward")
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .frame(maxWidth: .infinity, minHeight: 40)
             }
             .disabled(frame?.canUndo != true)
             Button {
@@ -123,7 +131,7 @@ struct FunctionalLiveView: View {
                         .background(WatchColor.bad, in: Circle())
                     Text("END").font(WatchFont.title(13)).tracking(0.8).foregroundStyle(WatchColor.bad)
                 }
-                .frame(maxWidth: .infinity, minHeight: 70)
+                .frame(maxWidth: .infinity, minHeight: 60)
                 .background(WatchColor.bad.opacity(0.16), in: RoundedRectangle(cornerRadius: 18))
             }
             .buttonStyle(.plain)

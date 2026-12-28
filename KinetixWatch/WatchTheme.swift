@@ -1,5 +1,15 @@
 import SwiftUI
+import WatchKit
 import TrainingEngine
+
+/// Sizes scale with the screen: a 45 mm watch is 1, smaller watches a little less (so
+/// nothing is cut off) and the Ultra a little more.
+enum WatchSize {
+    static let scale: CGFloat = {
+        let height = WKInterfaceDevice.current().screenBounds.height
+        return min(max(height / 242, 0.86), 1.06)
+    }()
+}
 
 /// The watch's Volt colours (the phone's dark palette).
 enum WatchColor {
@@ -50,28 +60,32 @@ enum WatchColor {
 /// Barlow Condensed for numbers and labels, as on the phone.
 enum WatchFont {
     static func number(_ size: CGFloat) -> Font {
-        .custom("BarlowCondensed-Bold", size: size).monospacedDigit()
+        .custom("BarlowCondensed-Bold", size: size * WatchSize.scale).monospacedDigit()
     }
 
-    static func title(_ size: CGFloat = 18) -> Font { .custom("BarlowCondensed-Bold", size: size) }
+    static func title(_ size: CGFloat = 18) -> Font { .custom("BarlowCondensed-Bold", size: size * WatchSize.scale) }
 
-    /// Small uppercase labels ("PACE", "REP 3 OF 6").
-    static let overline = Font.custom("BarlowCondensed-SemiBold", size: 12)
-    static let unit = Font.custom("BarlowCondensed-SemiBold", size: 12)
+    /// Small uppercase labels ("PACE", "REP 3 OF 6"), big enough to read mid-run.
+    static let overline = Font.custom("BarlowCondensed-SemiBold", size: 13.5 * WatchSize.scale)
+    static let unit = Font.custom("BarlowCondensed-SemiBold", size: 13.5 * WatchSize.scale)
+    /// A bigger label, for the line at the top of a run page.
+    static let heading = Font.custom("BarlowCondensed-SemiBold", size: 15 * WatchSize.scale)
 }
 
 /// "PACE" style label.
 struct WatchOverline: View {
     let text: String
     var color: Color = WatchColor.inkSecondary
+    var font: Font = WatchFont.overline
 
-    init(_ text: String, color: Color = WatchColor.inkSecondary) {
+    init(_ text: String, color: Color = WatchColor.inkSecondary, font: Font = WatchFont.overline) {
         self.text = text
         self.color = color
+        self.font = font
     }
 
     var body: some View {
-        Text(text.uppercased()).font(WatchFont.overline).tracking(1.2).foregroundStyle(color).lineLimit(1)
+        Text(text.uppercased()).font(font).tracking(1.2).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.75)
     }
 }
 
@@ -94,14 +108,31 @@ struct WatchZoneBar: View {
 /// A full-width filled button: volt (or another colour) with dark text.
 struct WatchFilledButtonStyle: ButtonStyle {
     var color: Color = WatchColor.accent
+    var text: Color = .black
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(WatchFont.title(16))
             .textCase(.uppercase)
             .tracking(1)
-            .foregroundStyle(Color.black)
+            .foregroundStyle(text)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .frame(maxWidth: .infinity, minHeight: 38)
             .background(color.opacity(configuration.isPressed ? 0.7 : 1), in: RoundedRectangle(cornerRadius: 16))
+    }
+}
+
+/// Water Lock: the screen ignores taps (rain, sweat, sleeves) until the crown is turned.
+struct LockButton: View {
+    var body: some View {
+        Button {
+            WKInterfaceDevice.current().enableWaterLock()
+        } label: {
+            Label("Lock screen", systemImage: "drop.fill")
+                .font(WatchFont.title(14))
+                .frame(maxWidth: .infinity, minHeight: 40)
+        }
+        .accessibilityHint("Turn the Digital Crown to unlock")
     }
 }

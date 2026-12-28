@@ -18,22 +18,28 @@ struct RunListView: View {
                         Button("OK") { workout.clearNotice() }
                     }
                 }
-                // Closed the watch app mid-session: pick the phone's workout back up (heart rate too).
-                Section {
-                    Button {
-                        workout.joinPhoneWorkout()
-                    } label: {
-                        Label(workout.isLookingForPhoneWorkout ? "Looking…" : "Join iPhone workout", systemImage: "iphone.radiowaves.left.and.right")
-                            .font(.footnote)
-                    }
-                    .disabled(workout.isLookingForPhoneWorkout)
-                }
                 let today = plan.planned(on: .now, calendar: calendar)
                 if !today.isEmpty {
                     Section {
-                        ForEach(today) { option in row(option, highlight: true) }
+                        ForEach(today) { option in
+                            row(option, highlight: true)
+                            // Start straight from here: no need to open the run first.
+                            Button {
+                                Task { await workout.start(option) }
+                            } label: {
+                                Label(workout.phase == .starting ? "Starting…" : "Start", systemImage: "play.fill")
+                            }
+                            .buttonStyle(WatchFilledButtonStyle())
+                            .disabled(workout.phase == .starting)
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0))
+                            .accessibilityLabel("Start \(option.title)")
+                        }
+                        if let error = workout.errorText {
+                            Text(error).font(.caption2).foregroundStyle(WatchColor.offPace)
+                        }
                     } header: {
-                        WatchOverline("Today · planned")
+                        WatchOverline("Today", color: WatchColor.accent)
                     }
                 }
                 Section {
@@ -49,6 +55,16 @@ struct RunListView: View {
                     Section("Coming up") {
                         ForEach(upcoming) { option in row(option) }
                     }
+                }
+                // Closed the watch app mid-session: pick the phone's workout back up (heart rate too).
+                Section {
+                    Button {
+                        workout.joinPhoneWorkout()
+                    } label: {
+                        Label(workout.isLookingForPhoneWorkout ? "Looking…" : "Join iPhone workout", systemImage: "iphone.radiowaves.left.and.right")
+                            .font(.footnote)
+                    }
+                    .disabled(workout.isLookingForPhoneWorkout)
                 }
                 Section {
                     if !store.hasPlan {
@@ -144,35 +160,11 @@ struct RunReadyView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                Text(option.title.uppercased()).font(WatchFont.title(20))
+                Text(option.title.uppercased()).font(WatchFont.title(20)).lineLimit(2).minimumScaleFactor(0.7)
                 if let segments = option.structure?.segments, segments.count > 1 {
                     StructureBar(segments: segments)
                 }
-                if let segments = option.structure?.segments, !segments.isEmpty {
-                    ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
-                        HStack(alignment: .firstTextBaseline) {
-                            Circle().fill(segment.kind == .work ? WatchColor.run : WatchColor.inkSecondary).frame(width: 6, height: 6)
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text("\(segment.label ?? segment.kind.displayName) · \(format.segmentLength(segment.length))")
-                                    .font(.caption)
-                                if let target = segment.targetPace {
-                                    Text(format.paceRange(target)).font(.caption2).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    Text(option.detail.isEmpty ? "Run at your own pace. You'll hear your splits." : option.detail)
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Toggle("Voice cues", isOn: Binding(get: { workout.voiceEnabled }, set: { workout.voiceEnabled = $0 }))
-                    .font(.caption)
-                Toggle("Treadmill", isOn: Binding(get: { workout.treadmill }, set: { workout.treadmill = $0 }))
-                    .font(.caption)
-                if workout.treadmill {
-                    Text("No GPS: distance from your watch's motion. You'll hear the speed to set for each step.")
-                        .font(.caption2).foregroundStyle(.secondary)
-                }
+                // Start first, so a long list of steps never pushes it out of sight.
                 Button {
                     Task { await workout.start(option) }
                 } label: {
@@ -182,6 +174,32 @@ struct RunReadyView: View {
                 .disabled(workout.phase == .starting)
                 if let error = workout.errorText {
                     Text(error).font(.caption2).foregroundStyle(WatchColor.offPace)
+                }
+                Toggle("Voice cues", isOn: Binding(get: { workout.voiceEnabled }, set: { workout.voiceEnabled = $0 }))
+                    .font(.caption)
+                Toggle("Treadmill", isOn: Binding(get: { workout.treadmill }, set: { workout.treadmill = $0 }))
+                    .font(.caption)
+                if workout.treadmill {
+                    Text("No GPS: distance from your watch's motion. You'll hear the speed to set for each step.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                if let segments = option.structure?.segments, !segments.isEmpty {
+                    WatchOverline("Steps").padding(.top, 4)
+                    ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Circle().fill(segment.kind == .work ? WatchColor.run : WatchColor.inkSecondary).frame(width: 6, height: 6)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text("\(segment.label ?? segment.kind.displayName) · \(format.segmentLength(segment.length))".uppercased())
+                                    .font(WatchFont.title(16))
+                                if let target = segment.targetPace {
+                                    Text(format.paceRange(target)).font(WatchFont.unit).foregroundStyle(WatchColor.inkSecondary)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Text(option.detail.isEmpty ? "Run at your own pace. You'll hear your splits." : option.detail)
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
         }

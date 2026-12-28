@@ -12,21 +12,21 @@ struct CustomScreenView: View {
             switch screen.layout {
             case .one:
                 Spacer(minLength: 0)
-                hero(slots[0], size: 64, centred: true)
+                hero(slots[0], size: 72, centred: true)
                 Spacer(minLength: 0)
             case .oneTwo:
-                hero(slots[0], size: 52)
+                hero(slots[0], size: 58)
                 Spacer(minLength: 0)
                 HStack(spacing: 5) { cell(slots[1]); cell(slots[2]) }
             case .oneFour:
-                hero(slots[0], size: 46)
+                hero(slots[0], size: 52)
                 HStack(spacing: 5) { cell(slots[1]); cell(slots[2]) }
                 HStack(spacing: 5) { cell(slots[3]); cell(slots[4]) }
             case .threeRows:
-                ForEach(0..<3, id: \.self) { cell(slots[$0], size: 28) }
+                ForEach(0..<3, id: \.self) { cell(slots[$0], size: 32) }
             case .sixSmall:
                 ForEach(0..<3, id: \.self) { row in
-                    HStack(spacing: 5) { cell(slots[row * 2], size: 21); cell(slots[row * 2 + 1], size: 21) }
+                    HStack(spacing: 5) { cell(slots[row * 2], size: 23); cell(slots[row * 2 + 1], size: 23) }
                 }
             }
         }
@@ -58,7 +58,7 @@ struct CustomScreenView: View {
     }
 
     /// A smaller slot in a rounded box.
-    private func cell(_ metric: WatchMetric, size: CGFloat = 23) -> some View {
+    private func cell(_ metric: WatchMetric, size: CGFloat = 26) -> some View {
         let reading = metric.reading(input)
         return VStack(alignment: .leading, spacing: 0) {
             WatchOverline(metric.label)

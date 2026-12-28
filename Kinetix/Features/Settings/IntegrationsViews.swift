@@ -148,8 +148,9 @@ struct WatchControlsSection: View {
                     ForEach(WatchControlSettings.Action.allCases, id: \.self) { Text($0.displayName).tag($0) }
                 }
             }
-            Picker("Turn the crown", selection: $controls.crown) {
-                ForEach(WatchControlSettings.Action.allCases, id: \.self) { Text($0.displayName).tag($0) }
+            Picker("Turn the crown", selection: crownOn) {
+                Text("Off").tag(false)
+                Text("Forward: next / lap · Back: pause").tag(true)
             }
             if controls.crown != .off {
                 VStack(alignment: .leading, spacing: KXSpacing.xs) {
@@ -184,6 +185,12 @@ struct WatchControlsSection: View {
         .onChange(of: controls) { _, new in WatchControlsStore.settings = new }
     }
 
+    /// The crown works both ways when it's on: forward for next step or lap, back to pause
+    /// or resume (with a beep), so the setting is just on or off.
+    private var crownOn: Binding<Bool> {
+        Binding(get: { controls.crown != .off }, set: { controls.crown = $0 ? .nextOrLap : .off })
+    }
+
     private var autoNextStep: Binding<Bool> {
         Binding(get: { controls.movesToNextStepAutomatically }, set: { controls.autoNextStep = $0 })
     }
@@ -194,7 +201,7 @@ struct WatchControlsSection: View {
     }
 
     private var footer: String {
-        var text = "Next step / lap skips to the next step of a session, or marks a lap on a run without steps (laps show in the run's summary). Turn the crown firmly in one go: a ring fills, your wrist taps and it happens. If a sleeve keeps skipping steps, turn the sensitivity down: lower levels need a bigger, quicker turn, so slow rubbing never counts. Undo shows for a moment afterwards in case. With Move to the next step automatically off, your watch buzzes when a step's time or distance is up and waits for you to press Next step (handy for starting reps on a track yourself). A rep starting always gives a strong double buzz, with or without voice."
+        var text = "Next step / lap skips to the next step of a session, or marks a lap on a run without steps (laps show in the run's summary). Turn the crown firmly in one go: forward (up) for next step or lap, back (down) to pause or resume. A ring fills, then it beeps, your wrist taps and it happens. In the gym, turning forward starts or finishes a set. If a sleeve keeps skipping steps, turn the sensitivity down: lower levels need a bigger, quicker turn, so slow rubbing never counts. Undo shows for a moment afterwards in case. With Move to the next step automatically off, your watch buzzes when a step's time or distance is up and waits for you to press Next step (handy for starting reps on a track yourself). A rep starting always gives a strong double buzz, with or without voice."
         if device == nil {
             text += " Double tap needs Apple Watch Series 9 or later, Ultra 2 or later, or SE (3rd generation), with watchOS 11."
         } else if doubleTapKnownUnsupported {

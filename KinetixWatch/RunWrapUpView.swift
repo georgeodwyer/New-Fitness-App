@@ -44,7 +44,7 @@ struct WrapUpTotals: View {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 5), GridItem(.flexible(), spacing: 5)], spacing: 5) {
                 WrapUpStat(label: "Time", value: Units.formatMinutesSeconds(wrapUp.durationSeconds))
                 WrapUpStat(label: "Avg pace", value: wrapUp.averagePace.map { Units.formatPace($0, units: wrapUp.units) } ?? "–:––")
-                WrapUpStat(label: "Avg HR", value: wrapUp.averageHeartRate.map { "\(Int($0.rounded()))" } ?? "–", color: WatchColor.warning)
+                WrapUpStat(label: "Avg HR", value: wrapUp.averageHeartRate.map { "\(Int($0.rounded()))" } ?? "–", color: WatchColor.heart)
                 WrapUpStat(label: "On target", value: wrapUp.timeInTargetFraction.map { "\(Int(($0 * 100).rounded()))%" } ?? "–",
                            color: WatchColor.good)
             }
