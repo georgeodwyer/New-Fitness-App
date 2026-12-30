@@ -18,6 +18,9 @@ struct ShareSessionView: View {
     @Environment(\.modelContext) private var context
     @Query(filter: #Predicate<UserProfileModel> { $0.deletedAt == nil }) private var profiles: [UserProfileModel]
     @State private var style: ShareCardStyle = .map
+    /// Runs: a whole-run card, or one of the run screen's stat cards.
+    enum Tab { case card, runDetails }
+    @State private var tab: Tab = .card
     @AppStorage("share.details.splits") private var showSplits = true
     @AppStorage("share.details.pace") private var showPace = true
     @AppStorage("share.details.heartRate") private var showHeartRate = true
@@ -50,6 +53,17 @@ struct ShareSessionView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: KXSpacing.lg) {
+                    if isRun {
+                        Picker("Share", selection: $tab) {
+                            Text("Card").tag(Tab.card)
+                            Text("Run details").tag(Tab.runDetails)
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("share.tab")
+                    }
+                    if tab == .runDetails, case .run(let log) = source {
+                        RunDetailsShareView(log: log, units: units)
+                    } else {
                     Picker("Style", selection: $style) {
                         ForEach(styles) { Text($0 == .map && !isRun ? "Card" : $0.rawValue).tag($0) }
                     }
@@ -82,11 +96,12 @@ struct ShareSessionView: View {
                     if let savedMessage {
                         Label(savedMessage, systemImage: "checkmark.circle.fill").font(KXFont.callout).symbolRenderingMode(.multicolor)
                     }
+                    }
                 }
                 .padding(KXSpacing.screenMargin)
             }
             .background(KXColor.background.ignoresSafeArea())
-            .safeAreaInset(edge: .bottom) { actions }
+            .safeAreaInset(edge: .bottom) { if tab == .card { actions } }
             .navigationTitle("Share")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }

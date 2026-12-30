@@ -95,62 +95,9 @@ struct RunDetailView: View {
         }
     }
 
-    private var totals: some View {
-        var secondary: [RunStatsGrid.Stat] = [
-            .init(label: "Max HR", value: log.maxHeartRate.map { "\(Int($0))" } ?? "--", unit: "bpm"),
-            .init(label: "Effort", value: "\(Int(log.effort))", unit: "/10"),
-            .init(label: "Load", value: "\(Int(log.load.rounded()))"),
-        ]
-        secondary += CadenceCard.stats(samples: log.stepSamples, distanceMeters: log.distanceMeters,
-                                       durationSeconds: log.durationSeconds, units: units)
-        if log.targetedSeconds > 0 {
-            secondary.append(.init(label: "On target", value: "\(Int((log.timeInTargetSeconds / log.targetedSeconds * 100).rounded()))", unit: "%"))
-        }
-        return RunHeroCard(
-            showsMap: route.count > 1,
-            stats: [
-                .init(label: "Distance", value: Units.formatDistance(meters: log.distanceMeters, units: units), unit: Units.distanceUnitLabel(units)),
-                .init(label: "Avg pace", value: log.averagePace.map { Units.formatPace($0, units: units) } ?? "--:--", unit: Units.paceUnitLabel(units)),
-                .init(label: "Time", value: Units.formatMinutesSeconds(log.durationSeconds)),
-                .init(label: "Avg HR", value: log.averageHeartRate.map { "\(Int($0))" } ?? "--"),
-            ],
-            secondary: secondary
-        ) {
-            RouteMap(route: route)
-        }
-    }
+    private var totals: some View { RunTotalsCard(log: log, units: units) }
 
-    private var splitsCard: some View {
-        VStack(alignment: .leading, spacing: KXSpacing.sm) {
-            KXSectionHeader("Splits", subtitle: units == .metric ? "Per kilometre" : "Per mile")
-            let fastest = log.splits.map(\.durationSeconds).min() ?? 0
-            let slowest = log.splits.map(\.durationSeconds).max() ?? 1
-            ForEach(log.splits, id: \.index) { split in
-                HStack(spacing: KXSpacing.md) {
-                    Text("\(split.index)").font(KXFont.captionEmphasis).foregroundStyle(KXColor.inkSecondary)
-                        .frame(width: 24, alignment: .leading)
-                    GeometryReader { geo in
-                        // Faster splits draw longer bars.
-                        let range = max(slowest - fastest, 1)
-                        let fraction = 0.35 + 0.65 * (slowest - split.durationSeconds) / range
-                        Capsule().fill(KXColor.run)
-                            .frame(width: geo.size.width * fraction, height: 10)
-                            .frame(maxHeight: .infinity)
-                    }
-                    .frame(height: 20)
-                    .accessibilityHidden(true)
-                    Text(Units.formatMinutesSeconds(split.durationSeconds))
-                        .font(KXFont.bodyEmphasis.monospacedDigit()).frame(width: 56, alignment: .trailing)
-                    Text(split.averageHeartRate.map { "\(Int($0))" } ?? "")
-                        .font(KXFont.caption.monospacedDigit()).foregroundStyle(KXColor.inkSecondary).frame(width: 32, alignment: .trailing)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Split \(split.index), \(Units.formatMinutesSeconds(split.durationSeconds))"
-                                    + (split.averageHeartRate.map { ", \(Int($0)) beats per minute" } ?? ""))
-            }
-        }
-        .kxCard()
-    }
+    private var splitsCard: some View { RunSplitsCard(log: log, units: units) }
 
     private func plannedCard(_ planned: PlannedSessionModel) -> some View {
         VStack(alignment: .leading, spacing: KXSpacing.md) {

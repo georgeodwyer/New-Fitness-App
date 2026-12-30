@@ -9,16 +9,34 @@ enum KXCardStyle {
     case accent
 }
 
+/// Cards drawn see-through (dark glass), for share images laid over a photo.
+private struct KXCardSeeThroughKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var kxCardSeeThrough: Bool {
+        get { self[KXCardSeeThroughKey.self] }
+        set { self[KXCardSeeThroughKey.self] = newValue }
+    }
+}
+
 struct KXCardModifier: ViewModifier {
     var style: KXCardStyle
     var padding: CGFloat
+    @Environment(\.kxCardSeeThrough) private var seeThrough
 
     func body(content: Content) -> some View {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(background, in: RoundedRectangle(cornerRadius: KXRadius.md, style: .continuous))
-            .shadow(color: style == .raised ? KXShadow.color : .clear, radius: KXShadow.radius, y: KXShadow.y)
+            .background(seeThrough ? Color.black.opacity(0.42) : background, in: RoundedRectangle(cornerRadius: KXRadius.md, style: .continuous))
+            .overlay {
+                if seeThrough {
+                    RoundedRectangle(cornerRadius: KXRadius.md, style: .continuous).strokeBorder(Color.white.opacity(0.25), lineWidth: 1)
+                }
+            }
+            .shadow(color: style == .raised && !seeThrough ? KXShadow.color : .clear, radius: KXShadow.radius, y: KXShadow.y)
     }
 
     private var background: Color {
