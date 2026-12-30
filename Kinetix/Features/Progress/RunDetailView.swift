@@ -65,6 +65,8 @@ struct RunDetailView: View {
             FriendsVisibilityButton(id: log.id)
         }
         .sheet(isPresented: $sharing) { ShareSessionView(source: .run(log), units: units) }
+        // Heart rate that reached Apple Health after the run ended fills the splits it missed.
+        .task { await RunService.backfillHeartRate(log, in: context) }
         .sheet(isPresented: $editing) {
             EditSessionSheet(title: log.title, effort: log.effort, kind: "run") { title, effort in
                 RunService.update(log, title: title, effort: effort, in: context)

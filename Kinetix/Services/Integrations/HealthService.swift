@@ -545,6 +545,18 @@ final class HealthService {
     func stop(_ query: HKQuery?) {
         if let query { store?.stop(query) }
     }
+
+    /// Heart-rate readings saved in Apple Health between two times (e.g. an Apple Watch's
+    /// readings during a run recorded on the iPhone, which can reach Health minutes late).
+    func heartRates(from start: Date, to end: Date) async -> [(bpm: Double, date: Date)] {
+        guard let store, IntegrationSettings.shared.healthEnabled else { return [] }
+        let descriptor = HKSampleQueryDescriptor(
+            predicates: [.quantitySample(type: heartRateType, predicate: HKQuery.predicateForSamples(withStart: start, end: end))],
+            sortDescriptors: [SortDescriptor(\.endDate)])
+        let unit = Self.heartRateUnit
+        let samples = (try? await descriptor.result(for: store)) ?? []
+        return samples.map { ($0.quantity.doubleValue(for: unit), $0.endDate) }
+    }
 }
 
 /// One reading that's still calibrating: "HRV", "Calibrating · 3 of 7 nights".

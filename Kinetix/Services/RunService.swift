@@ -6,6 +6,30 @@ import TrainingEngine
 /// the run), and the final record with effort and load.
 @MainActor
 enum RunService {
+    /// Splits with no heart rate (the readings reached Apple Health after the run ended, as an
+    /// Apple Watch's often do when the iPhone records): fills them from Health's readings for
+    /// the run's time, and adds any readings missing from the end of the heart-rate chart.
+    static func backfillHeartRate(_ log: RunLogModel, in context: ModelContext) async {
+        let splits = log.splits
+        guard !splits.isEmpty, splits.contains(where: { $0.averageHeartRate == nil }), !log.isImportedFromStrava else { return }
+        let end = log.finishedAt ?? log.startedAt.addingTimeInterval(log.durationSeconds)
+        let readings = await HealthService.shared.heartRates(from: log.startedAt, to: end.addingTimeInterval(30))
+        guard !readings.isEmpty else { return }
+        // Time into the run (exact without pauses; close enough with them).
+        let health = readings.map { HeartRateSample(elapsed: $0.date.timeIntervalSince(log.startedAt), bpm: $0.bpm) }
+            .filter { $0.elapsed >= 0 && $0.elapsed <= log.durationSeconds + 30 && $0.bpm > 30 && $0.bpm < 250 }
+        let filled = Split.fillingHeartRates(splits, samples: health)
+        guard filled != splits else { return }
+        log.splitsData = StoredJSON.encode(filled)
+        var samples = log.heartRateSamples
+        let lastRecorded = samples.last?.elapsed ?? -1
+        samples += health.filter { $0.elapsed > lastRecorded + 5 }
+        log.heartRateData = StoredJSON.encode(samples)
+        log.maxHeartRate = max(log.maxHeartRate ?? 0, samples.map(\.bpm).max() ?? 0)
+        log.touch()
+        try? context.save()
+    }
+
     static func begin(planned: PlannedSessionModel?, title: String, simulated: Bool, recordType: RecordRunType? = nil,
                       treadmill: Bool = false, in context: ModelContext, now: Date = .now) -> RunLogModel {
         let log = RunLogModel(plannedSessionId: planned?.id, startedAt: now)

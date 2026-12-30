@@ -44,9 +44,11 @@ struct RunSplitsCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: KXSpacing.sm) {
             KXSectionHeader("Splits", subtitle: units == .metric ? "Per kilometre" : "Per mile")
-            let fastest = log.splits.map(\.durationSeconds).min() ?? 0
-            let slowest = log.splits.map(\.durationSeconds).max() ?? 1
-            ForEach(log.splits, id: \.index) { split in
+            // Runs saved before splits filled their heart rate from the samples get it here too.
+            let splits = Split.fillingHeartRates(log.splits, samples: log.heartRateSamples)
+            let fastest = splits.map(\.durationSeconds).min() ?? 0
+            let slowest = splits.map(\.durationSeconds).max() ?? 1
+            ForEach(splits, id: \.index) { split in
                 HStack(spacing: KXSpacing.md) {
                     Text("\(split.index)").font(KXFont.captionEmphasis).foregroundStyle(KXColor.inkSecondary)
                         .frame(width: 24, alignment: .leading)

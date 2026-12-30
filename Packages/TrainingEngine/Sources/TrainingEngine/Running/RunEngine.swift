@@ -10,6 +10,24 @@ public struct Split: Codable, Equatable, Sendable {
     /// Average pace of the whole run so far.
     public var averagePace: Pace
     public var averageHeartRate: Double?
+
+    /// Fills in any split without a heart rate from the run's heart-rate samples (timed in
+    /// active seconds), e.g. when readings arrived late or the split closed as the run ended.
+    /// Splits that already have one are left alone; a split with no samples in it stays empty.
+    public static func fillingHeartRates(_ splits: [Split], samples: [HeartRateSample]) -> [Split] {
+        guard !samples.isEmpty else { return splits }
+        var start = 0.0
+        return splits.map { split in
+            let end = start + split.durationSeconds
+            defer { start = end }
+            guard split.averageHeartRate == nil else { return split }
+            let inside = samples.filter { $0.elapsed > start && $0.elapsed <= end + 3 }.map(\.bpm)
+            guard !inside.isEmpty else { return split }
+            var filled = split
+            filled.averageHeartRate = inside.reduce(0, +) / Double(inside.count)
+            return filled
+        }
+    }
 }
 
 /// A lap the runner marked by hand (watch double tap, crown or the Lap button).
@@ -655,7 +673,7 @@ public struct RunEngine: Sendable {
             durationSeconds: activeSeconds,
             distanceMeters: distance,
             averagePace: averagePace,
-            splits: splits,
+            splits: Split.fillingHeartRates(splits, samples: heartRateSamples),
             segments: results,
             timeInTargetSeconds: timeInTarget,
             targetedSeconds: targeted,

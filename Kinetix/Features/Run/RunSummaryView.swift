@@ -10,6 +10,7 @@ struct RunSummaryView: View {
     /// The saved run, to show its Strava upload as it happens.
     var log: RunLogModel? = nil
     let onDone: () -> Void
+    @Environment(\.modelContext) private var context
     @State private var strava = StravaService.shared
     @State private var sharing = false
     @State private var integrations = IntegrationSettings.shared
@@ -32,6 +33,14 @@ struct RunSummaryView: View {
 
     var body: some View {
         summaryContent.celebrations(units: units)
+            .task {
+                // An Apple Watch's last readings can reach Apple Health a little after the run:
+                // look now and again shortly, so the last split gets its heart rate.
+                guard let log else { return }
+                await RunService.backfillHeartRate(log, in: context)
+                try? await Task.sleep(for: .seconds(45))
+                await RunService.backfillHeartRate(log, in: context)
+            }
     }
 
     private var summaryContent: some View {
