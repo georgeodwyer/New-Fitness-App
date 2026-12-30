@@ -3,12 +3,14 @@ import TrainingEngine
 
 /// The goal on Today: "HALF MARATHON · 112 DAYS", your predicted time now against your goal time,
 /// and how the prediction has moved in the last four weeks (or where you are in the block until
-/// there's four weeks of history). Tap for the plan's phases.
+/// there's four weeks of history). Tap for the plan's phases, or "How this is worked out" for
+/// the runs behind the prediction.
 struct GoalTodayCard: View {
     let outline: PlanOutline
     let profile: AthleteProfile?
 
     @State private var showPhases = false
+    @State private var showBasis = false
     private var calendar: Calendar { .kinetix }
 
     private var currentIndex: Int? { outline.weekIndex(containing: .now, calendar: calendar) }
@@ -36,31 +38,45 @@ struct GoalTodayCard: View {
     var body: some View {
         let prediction = predicted
         let change = prediction.flatMap { PredictionHistory.change(now: $0, goal: profile?.goal) }
-        Button { showPhases = true } label: {
-            VStack(alignment: .leading, spacing: KXSpacing.sm) {
-                KXOverline(heading)
-                if let prediction {
-                    HStack(alignment: .top) {
-                        column("Predicted now", Units.formatMinutesSeconds(prediction), primary: true)
-                        if let goal = profile?.goalTimeSeconds {
-                            column("Your goal", Units.formatMinutesSeconds(goal), primary: false)
-                        } else if let index = currentIndex {
-                            column("Your block", "Week \(index + 1) of \(outline.weeks.count)", primary: false)
-                        }
+        VStack(alignment: .leading, spacing: KXSpacing.sm) {
+            KXOverline(heading)
+            if let prediction {
+                HStack(alignment: .top) {
+                    column("Predicted now", Units.formatMinutesSeconds(prediction), primary: true)
+                    if let goal = profile?.goalTimeSeconds {
+                        column("Your goal", Units.formatMinutesSeconds(goal), primary: false)
+                    } else if let index = currentIndex {
+                        column("Your block", "Week \(index + 1) of \(outline.weeks.count)", primary: false)
                     }
-                } else if let index = currentIndex {
-                    column("Your block", "Week \(index + 1) of \(outline.weeks.count)", primary: true)
                 }
-                strip(change: change, prediction: prediction)
+            } else if let index = currentIndex {
+                column("Your block", "Week \(index + 1) of \(outline.weeks.count)", primary: true)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .kxCard()
-            .contentShape(Rectangle())
+            strip(change: change, prediction: prediction)
+            if prediction != nil {
+                Button { showBasis = true } label: {
+                    HStack(spacing: KXSpacing.xxs) {
+                        Image(systemName: "info.circle")
+                        Text("How this is worked out")
+                    }
+                    .font(KXFont.captionEmphasis)
+                    .foregroundStyle(KXColor.inkSecondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("today.goal.basis")
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityHint("Shows every phase of your plan")
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .kxCard()
+        .contentShape(Rectangle())
+        .onTapGesture { showPhases = true }
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: "Show the plan's phases") { showPhases = true }
         .accessibilityIdentifier("today.goal")
         .sheet(isPresented: $showPhases) { PlanPhasesView(outline: outline) }
+        .sheet(isPresented: $showBasis) {
+            if let profile, let prediction { PredictionBasisView(profile: profile, prediction: prediction) }
+        }
         .onAppear { if let prediction { PredictionHistory.record(prediction, goal: profile?.goal) } }
     }
 
@@ -142,5 +158,103 @@ enum PredictionHistory {
         let oldest = day(date.addingTimeInterval(-42 * 86_400))
         guard let then = history.filter({ $0.key <= newest && $0.key >= oldest }).max(by: { $0.key < $1.key })?.value else { return nil }
         return seconds - then
+    }
+}
+
+/// "How this is worked out": the runs behind the predicted time, how recent running affects it,
+/// and the method in plain English.
+struct PredictionBasisView: View {
+    let profile: AthleteProfile
+    let prediction: Double
+    @Environment(\.dismiss) private var dismiss
+
+    private var basis: FormService.Basis? { FormService.formVDOT == nil ? nil : FormService.basis }
+    private var distance: String { FormService.distanceName(FormService.goalMeters(profile.goal)) }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: KXSpacing.lg) {
+                    VStack(alignment: .leading, spacing: KXSpacing.xxs) {
+                        KXOverline("Predicted \(distance)")
+                        Text(Units.formatMinutesSeconds(prediction)).font(KXFont.number(40, relativeTo: .largeTitle))
+                    }
+                    if let basis, !basis.signals.isEmpty {
+                        section("Based on") {
+                            ForEach(Array(basis.signals.enumerated()), id: \.offset) { _, signal in
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(describe(signal)).font(KXFont.body).foregroundStyle(KXColor.ink)
+                                    Spacer(minLength: KXSpacing.sm)
+                                    Text(signal.date.formatted(.dateTime.day().month(.abbreviated)))
+                                        .font(KXFont.caption).foregroundStyle(KXColor.inkSecondary)
+                                }
+                            }
+                        }
+                        section("Recent running") {
+                            Text(consistencyText(basis)).font(KXFont.callout).foregroundStyle(KXColor.ink)
+                        }
+                    } else {
+                        section("Based on") {
+                            Text("Your training paces, from the race time or fitness you gave. Once you've had a couple of quicker runs or interval sessions in the last six weeks, your recent runs take over.")
+                                .font(KXFont.callout).foregroundStyle(KXColor.ink)
+                        }
+                    }
+                    section("How it works") {
+                        Text("""
+                        Kinetix looks at your runs from the last six weeks and finds your fastest efforts (your quickest 5 km within a run, for example) and how your interval reps compared with their targets. Easy runs don't count against you: they're meant to be slower.
+
+                        The best few are averaged, with older ones counting a little less. If you've run a lot less than usual over the last two weeks, it eases back by up to 2%. It never moves more than 5% from your training paces in one go.
+
+                        That fitness is turned into a race time using the Daniels running formula.
+                        """)
+                        .font(KXFont.callout)
+                        .foregroundStyle(KXColor.inkSecondary)
+                    }
+                }
+                .padding(KXSpacing.screenMargin)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .background(KXColor.background)
+            .navigationTitle("Your prediction")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: KXSpacing.sm) {
+            KXOverline(title)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .kxCard()
+    }
+
+    /// "Best 5 km in a run: 21:30", "6 reps, 3% quicker than set", "Interval session, 8 reps".
+    private func describe(_ signal: FormEstimate.Signal) -> String {
+        switch signal.kind {
+        case .bestEffort(let meters, let seconds):
+            let name = BestEffortDistance(rawValue: meters)?.displayName ?? "\(Int(meters)) m"
+            return "Best \(name) in a run: \(Units.formatMinutesSeconds(seconds))"
+        case .reps(let count, let percent):
+            let rounded = Int(percent.rounded())
+            let pace = rounded == 0 ? "right on target" : rounded > 0 ? "\(rounded)% quicker than set" : "\(-rounded)% slower than set"
+            return "\(count) reps, \(pace)"
+        case .intervals(let count):
+            return "Interval session, \(count) reps"
+        }
+    }
+
+    private func consistencyText(_ basis: FormService.Basis) -> String {
+        guard let volume = basis.volume else { return "Not enough running history yet to compare with your usual." }
+        let recent = Int(volume.recentKmPerWeek.rounded()), usual = Int(volume.usualKmPerWeek.rounded())
+        let line = "About \(recent) km a week over the last two weeks, against your usual \(usual) km."
+        if basis.consistencyEase > 0.0005 {
+            let percent = String(format: "%.1f", basis.consistencyEase * 100)
+            return line + " That's well below usual, so the prediction is eased by \(percent)%. A couple of normal weeks puts it back."
+        }
+        return line + " That's close enough to usual that it doesn't change the prediction."
     }
 }
