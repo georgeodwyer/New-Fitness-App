@@ -191,6 +191,13 @@ final class RunWorkoutManager: NSObject {
             let events = engine.start(at: start)
             self.engine = engine
             extras.onSteps = { [weak self] steps, at in self?.engine?.addSteps(total: steps, at: at) }
+            extras.onStepDistance = { [weak self] meters, at in
+                // Outdoors only: fills in distance while GPS has no fix (e.g. at the start).
+                guard let self, !self.isTreadmillRun, var engine = self.engine else { return }
+                let events = engine.addStepDistance(totalMeters: meters, at: at)
+                self.engine = engine
+                self.handle(events)
+            }
             extras.start(at: start)
             handle(events)
         } catch {
@@ -599,6 +606,7 @@ final class RunWorkoutManager: NSObject {
         let start = Date()
         startedAt = start
         extras.onSteps = nil
+        extras.onStepDistance = nil
         extras.start(at: start)
         lastFrameAt = start
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in

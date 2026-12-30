@@ -22,6 +22,8 @@ final class RunExtras {
     /// The step counter's total so far, for runs recorded on the watch (cadence and stride
     /// length on the run's summary).
     @ObservationIgnored var onSteps: (@MainActor (Double, Date) -> Void)?
+    /// The step counter's distance so far, for filling GPS gaps on outdoor runs.
+    @ObservationIgnored var onStepDistance: (@MainActor (Double, Date) -> Void)?
 
     func start(at date: Date) {
         reset()
@@ -31,9 +33,11 @@ final class RunExtras {
             guard let data else { return }
             let perSecond = data.currentCadence?.doubleValue
             let steps = data.numberOfSteps.doubleValue
+            let meters = data.distance?.doubleValue
             Task { @MainActor in
                 if let perSecond { self?.cadence = perSecond * 60 }
                 self?.onSteps?(steps, Date())
+                if let meters { self?.onStepDistance?(meters, Date()) }
             }
         }
     }

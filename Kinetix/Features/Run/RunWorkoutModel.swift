@@ -340,6 +340,10 @@ final class RunWorkoutModel {
                 guard let self, self.phase == .running else { return }
                 if let meters { self.pedometerMeters = meters }
                 self.engine.addSteps(total: steps, at: self.clockNow())
+                // Outdoors, the step counter fills in while GPS has no fix (e.g. at the start).
+                if let meters, !self.isTreadmill {
+                    self.handle(self.engine.addStepDistance(totalMeters: meters, at: self.clockNow()))
+                }
             }
         }
     }

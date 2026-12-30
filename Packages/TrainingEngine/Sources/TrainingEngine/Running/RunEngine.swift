@@ -202,6 +202,8 @@ public struct RunEngine: Sendable {
     private var distance: Double = 0
     /// Indoors (treadmill): the last total distance from the step counter or the set speed.
     private var lastIndoorTotal: Double?
+    /// Outdoors: the step counter's distance at its last reading (bridges GPS gaps).
+    private var lastStepDistanceTotal: Double?
     private var lastSample: LocationSample?
     private var lastSampleActive: Double = 0
     /// 20 s rolling pace for display and the cue double-check.
@@ -497,6 +499,41 @@ public struct RunEngine: Sendable {
         routeDistances.append(distance)
         tryPendingTrack()
 
+        events += progressSegments()
+        events += evaluateCoach()
+        return events
+    }
+
+    // MARK: - GPS gaps
+
+    /// How long without a usable GPS fix before the step counter fills in.
+    static let gpsGapSeconds: Double = 8
+
+    /// Outdoors: the step counter's distance so far (it starts with the run). While there's no
+    /// usable GPS fix (warming up at the start, under trees or buildings, a tunnel), distance
+    /// comes from it, so the clock never runs on without distance and the first kilometre isn't
+    /// slow. The next GPS fix then starts afresh rather than drawing a straight line across the gap.
+    public mutating func addStepDistance(totalMeters total: Double, at date: Date) -> [RunEvent] {
+        guard startDate != nil else { return [] }
+        var events = advanceClock(to: date)
+        let last = lastStepDistanceTotal ?? 0
+        lastStepDistanceTotal = total
+        guard !isPaused, track == nil else { return events }
+        // No usable fix yet, or none for a while.
+        let sinceFix = lastFixActive.map { activeSeconds - $0 } ?? .infinity
+        guard sinceFix > Self.gpsGapSeconds else { return events }
+        let step = total - last
+        let dt = max(activeSeconds - lastSampleActive, 0.001)
+        // Counters can jump: ignore going backwards or faster than a sprint.
+        guard step > 0, step / dt <= 12 else { return events }
+        let before = distance
+        distance += step
+        events += recordSplits(from: before, to: distance, fromActive: lastSampleActive, toActive: activeSeconds)
+        lastSampleActive = activeSeconds
+        // The next GPS fix starts a new line, so the gap isn't counted twice.
+        lastSample = nil
+        smoother.add(time: activeSeconds, distance: distance, speed: -1)
+        coachSmoother.add(time: activeSeconds, distance: distance, speed: -1)
         events += progressSegments()
         events += evaluateCoach()
         return events
