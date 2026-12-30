@@ -294,6 +294,7 @@ struct WatchScreenPreview: View {
         case .pace: return "5:12"
         case .averagePace: return "5:11"
         case .lapPace: return "5:08"
+        case .splitPace: return "5:09"
         case .targetPace: return "4:55–5:15"
         case .paceVsTarget: return "On target"
         case .heartRate: return "146"

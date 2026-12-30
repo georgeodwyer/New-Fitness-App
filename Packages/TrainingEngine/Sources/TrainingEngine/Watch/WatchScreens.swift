@@ -6,6 +6,8 @@ import Foundation
 public enum WatchMetric: String, Codable, CaseIterable, Sendable, Identifiable {
     // Pace
     case pace, averagePace, lapPace, targetPace, paceVsTarget
+    /// The kilometre (or mile) in progress, so far.
+    case splitPace
     // Heart rate
     case heartRate, heartRateZone, averageHeartRate, timeInZone
     // Workout
@@ -21,7 +23,7 @@ public enum WatchMetric: String, Codable, CaseIterable, Sendable, Identifiable {
 
     public var group: Group {
         switch self {
-        case .pace, .averagePace, .lapPace, .targetPace, .paceVsTarget: return .pace
+        case .pace, .averagePace, .lapPace, .targetPace, .paceVsTarget, .splitPace: return .pace
         case .heartRate, .heartRateZone, .averageHeartRate, .timeInZone: return .heartRate
         case .stepRemaining, .nextStep, .repProgress, .lapTime, .lapDistance: return .workout
         case .distance, .time, .cadence, .elevationGain, .calories, .exertion, .timeOfDay: return .extras
@@ -29,10 +31,27 @@ public enum WatchMetric: String, Codable, CaseIterable, Sendable, Identifiable {
     }
 
     /// Shown above the number.
+    /// The label on the watch: split pace says "Km pace" or "Mile pace".
+    public func label(units: UnitSystem) -> String {
+        guard self == .splitPace else { return label }
+        return units == .metric ? "Km pace" : "Mile pace"
+    }
+
+    /// Paces a single pace slot cycles through when tapped: current, split, average.
+    public static let cyclingPaces: [WatchMetric] = [.pace, .splitPace, .averagePace]
+
+    /// The pace `steps` taps on from this one (itself when it isn't one that cycles).
+    public func cycled(by steps: Int) -> WatchMetric {
+        guard let index = Self.cyclingPaces.firstIndex(of: self) else { return self }
+        let count = Self.cyclingPaces.count
+        return Self.cyclingPaces[((index + steps) % count + count) % count]
+    }
+
     public var label: String {
         switch self {
         case .pace: return "Pace"
         case .averagePace: return "Avg pace"
+        case .splitPace: return "Split pace"
         case .lapPace: return "Lap pace"
         case .targetPace: return "Target"
         case .paceVsTarget: return "vs target"
@@ -60,6 +79,7 @@ public enum WatchMetric: String, Codable, CaseIterable, Sendable, Identifiable {
         switch self {
         case .pace: return "Pace"
         case .averagePace: return "Average pace"
+        case .splitPace: return "Split pace (this km or mile)"
         case .lapPace: return "Lap pace"
         case .targetPace: return "Target pace"
         case .paceVsTarget: return "Pace vs target"
@@ -266,6 +286,12 @@ extension WatchMetric {
             return WatchMetricReading(pace(s?.currentPace), unit: paceUnit, tone: tone)
         case .averagePace:
             return WatchMetricReading(pace(s?.averagePace), unit: paceUnit)
+        case .splitPace:
+            // Settles after the first 100 m of each kilometre or mile.
+            guard let seconds = s?.splitElapsedSeconds, let meters = s?.splitDistanceMeters, meters > 100, seconds > 0 else {
+                return WatchMetricReading("–:––", unit: paceUnit)
+            }
+            return WatchMetricReading(pace(Pace(secondsPerKm: seconds / meters * 1000)), unit: paceUnit)
         case .lapPace:
             guard let seconds = s?.lapElapsedSeconds, let meters = s?.lapDistanceMeters, meters > 20 else {
                 return WatchMetricReading("–:––", unit: paceUnit)

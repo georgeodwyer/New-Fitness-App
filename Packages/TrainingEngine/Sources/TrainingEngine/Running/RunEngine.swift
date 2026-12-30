@@ -131,6 +131,9 @@ public struct RunSnapshot: Codable, Equatable, Sendable {
     /// The last few finished steps (reps, recoveries) and kilometre/mile splits, for a splits screen.
     public var recentParts: [SegmentResult]? = nil
     public var recentSplits: [Split]? = nil
+    /// The kilometre (or mile) in progress: time and distance into it, for its pace so far.
+    public var splitElapsedSeconds: Double? = nil
+    public var splitDistanceMeters: Double? = nil
 }
 
 public struct RunSummary: Codable, Equatable, Sendable {
@@ -660,7 +663,9 @@ public struct RunEngine: Sendable {
             trackLaps: track.map { (distance - trackStartDistance) / $0.lapLength },
             isFindingTrack: pendingTrackLane != nil ? true : nil,
             recentParts: segmentResults.isEmpty ? nil : Array(segmentResults.suffix(12)),
-            recentSplits: splits.isEmpty ? nil : Array(splits.suffix(12))
+            recentSplits: splits.isEmpty ? nil : Array(splits.suffix(12)),
+            splitElapsedSeconds: activeSeconds - lastSplitActive,
+            splitDistanceMeters: distance - floor(distance / unitLength) * unitLength
         )
     }
 

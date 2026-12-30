@@ -70,4 +70,28 @@ final class WatchScreensTests: XCTestCase {
         XCTAssertEqual(decoded?.screens, .standard)
         XCTAssertEqual(decoded?.heartRateZones?.zone(for: 160), 4)
     }
+
+    func testSplitPaceIsThisKilometreSoFar() {
+        var s = snapshot()
+        s.splitElapsedSeconds = 130
+        s.splitDistanceMeters = 420
+        let input = WatchMetricInputs(snapshot: s, structure: nil, units: .metric, heartRateSamples: [], zones: zones,
+                                      cadence: nil, elevationGainMeters: nil, calories: nil, now: Date())
+        // 130 s for 420 m = 5:10 per km.
+        XCTAssertEqual(WatchMetric.splitPace.reading(input).value, "5:10")
+        s.splitDistanceMeters = 60
+        let early = WatchMetricInputs(snapshot: s, structure: nil, units: .metric, heartRateSamples: [], zones: zones,
+                                      cadence: nil, elevationGainMeters: nil, calories: nil, now: Date())
+        XCTAssertEqual(WatchMetric.splitPace.reading(early).value, "–:––", "Waits for the first 100 m")
+        XCTAssertEqual(WatchMetric.splitPace.label(units: .metric), "Km pace")
+        XCTAssertEqual(WatchMetric.splitPace.label(units: .imperial), "Mile pace")
+    }
+
+    func testPacesCycleCurrentSplitAverage() {
+        XCTAssertEqual(WatchMetric.pace.cycled(by: 1), .splitPace)
+        XCTAssertEqual(WatchMetric.pace.cycled(by: 2), .averagePace)
+        XCTAssertEqual(WatchMetric.pace.cycled(by: 3), .pace)
+        XCTAssertEqual(WatchMetric.averagePace.cycled(by: 1), .pace)
+        XCTAssertEqual(WatchMetric.heartRate.cycled(by: 1), .heartRate)
+    }
 }
