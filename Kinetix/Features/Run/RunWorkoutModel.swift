@@ -37,6 +37,13 @@ final class RunWorkoutModel {
     private(set) var finalSummary: RunSummary?
     /// The run is showing on the Apple Watch.
     private(set) var isMirroringToWatch = false
+    /// Getting ready: the watch is showing Start while the phone goes in a pocket.
+    private(set) var isGettingReady = false
+    @ObservationIgnored private var readyHeartRateSource: RunHeartRateSource?
+    @ObservationIgnored private var readyTimer: Timer?
+
+    /// There's a watch to start the run from.
+    var canStartOnWatch: Bool { WatchMirrorService.shared.isAvailable && !isSimulated }
     /// The phone couldn't open Kinetix on the watch (asleep or locked): ask the runner to.
     private(set) var watchNeedsOpening = false
     /// Goes up each time End is pressed on the watch (the run screen then finishes the run).
@@ -461,9 +468,57 @@ final class RunWorkoutModel {
         gps.warmUp()
     }
 
+    /// Gets ready to run: opens the run on the watch, which shows Start (turn the crown or press
+    /// it) so the phone can go in a pocket first. Nothing is timed until then; starting on the
+    /// phone still works. Without a watch, the run just starts.
+    func getReady(heartRateSource chosen: RunHeartRateSource? = nil) {
+        guard phase == .ready, !isGettingReady else { return }
+        guard canStartOnWatch else {
+            start(heartRateSource: chosen)
+            return
+        }
+        readyHeartRateSource = chosen
+        isGettingReady = true
+        // Keeps GPS warm, and Kinetix running, once the phone is locked in a pocket. Readings
+        // aren't counted until the run starts.
+        if !isTreadmill { gps?.start() }
+        startMirroring()
+        publishReady()
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.publishReady() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        readyTimer = timer
+    }
+
+    /// Leaving the ready screen without starting: the watch goes back to its list.
+    func cancelGettingReady() {
+        guard isGettingReady else { return }
+        isGettingReady = false
+        readyTimer?.invalidate()
+        readyTimer = nil
+        gps?.stop()
+        stopMirroring(saved: false)
+    }
+
+    /// The ready screen for the watch: Start, and whether GPS is ready.
+    private func publishReady() {
+        guard isGettingReady, isMirroringToWatch, phase == .ready else { return }
+        var frame = MirrorFrame(runId: mirrorRunId, title: title, units: units, isStructured: structure != nil,
+                                snapshot: engine.snapshot(), sentAt: .now)
+        frame.isReady = true
+        frame.gpsReady = isTreadmill || hasGPSFix
+        WatchMirrorService.shared.publish(frame)
+    }
+
     /// Starts the run. `heartRateSource` is the answer to "Heart rate from?" when it was asked.
     func start(heartRateSource chosen: RunHeartRateSource? = nil) {
         guard phase == .ready else { return }
+        if isGettingReady {
+            isGettingReady = false
+            readyTimer?.invalidate()
+            readyTimer = nil
+        }
         if let chosen { IntegrationSettings.shared.runHeartRateSource = chosen }
         heartRateSource = chosen ?? (IntegrationSettings.shared.heartRateSensorID != nil ? .strap : .watch)
         realOrigin = .now
@@ -726,6 +781,11 @@ final class RunWorkoutModel {
     // MARK: Apple Watch
 
     private func startMirroring() {
+        // Already open on the watch from getting ready: just carry on.
+        if isMirroringToWatch {
+            publishToWatch()
+            return
+        }
         let handlers = WatchMirrorService.Handlers(
             command: { [weak self] command in self?.handleWatch(command) },
             heartRate: { [weak self] bpm, _ in self?.receiveHeartRate(bpm, from: .watchLive) },
@@ -755,6 +815,12 @@ final class RunWorkoutModel {
     }
 
     private func handleWatch(_ command: MirrorCommand) {
+        if phase == .ready {
+            // Turned the crown or pressed Start on the watch.
+            if command == .start, isGettingReady { start(heartRateSource: readyHeartRateSource) }
+            if command == .sync { publishReady() }
+            return
+        }
         guard phase == .running else { return }
         switch command {
         case .pause: if !snapshot.isPaused { togglePause() }
@@ -762,7 +828,7 @@ final class RunWorkoutModel {
         case .skipStep: skipSegment()
         case .lap: markLap()
         case .undo: undoLastControl()
-        case .startSet, .finishSet, .sync, .next: break // gym / functional only, or handled by the mirror link
+        case .startSet, .finishSet, .sync, .next, .start: break // gym / functional only, or handled by the mirror link
         case .addRest: addRest()
         case .useTrack: useTrack(lane: trackLane)
         case .stopTrack: stopTrack()

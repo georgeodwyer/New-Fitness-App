@@ -47,6 +47,8 @@ public enum MirrorCommand: String, Codable, Sendable {
     case next
     /// Runs: 30 seconds more rest in this recovery.
     case addRest
+    /// Runs: start the run that's getting ready (crown or Start on the watch).
+    case start
 }
 
 /// What the watch should tap the wrist for.
@@ -85,6 +87,10 @@ public struct MirrorFrame: Codable, Equatable, Sendable {
     /// Taps for what happened since the last frame.
     public var alerts: [MirrorAlert]
     public var sentAt: Date
+    /// Getting ready: the phone's run hasn't started yet; the watch shows Start.
+    public var isReady: Bool? = nil
+    /// Getting ready: the phone has a good GPS fix.
+    public var gpsReady: Bool? = nil
 
     public init(runId: UUID, title: String, units: UnitSystem, isStructured: Bool, snapshot: RunSnapshot,
                 alerts: [MirrorAlert] = [], sentAt: Date) {

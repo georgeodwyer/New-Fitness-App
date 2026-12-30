@@ -112,27 +112,59 @@ struct RunWorkoutView: View {
                 }
                 .padding(KXSpacing.screenMargin)
             }
-            Button(model.isTreadmill ? "Start treadmill run" : (model.hasGPSFix ? "Start run" : "Start without GPS lock")) {
-                if model.shouldAskHeartRateSource { askHeartRate = true } else { model.start() }
+            if model.isGettingReady {
+                gettingReady
+            } else {
+                Button(model.isTreadmill ? "Start treadmill run" : (model.hasGPSFix ? "Start run" : "Start without GPS lock")) {
+                    if model.shouldAskHeartRateSource { askHeartRate = true } else { begin(nil) }
+                }
+                    .buttonStyle(.kx(.primary, fullWidth: true))
+                    .disabled(model.needsPermission)
+                    .padding(KXSpacing.screenMargin)
             }
-                .buttonStyle(.kx(.primary, fullWidth: true))
-                .disabled(model.needsPermission)
-                .padding(KXSpacing.screenMargin)
         }
         .onAppear { model.prepare() }
         .confirmationDialog("Heart rate from?", isPresented: $askHeartRate, titleVisibility: .visible) {
             // Last time's answer first.
             if IntegrationSettings.shared.runHeartRateSource == .strap {
-                Button(model.strapName) { model.start(heartRateSource: .strap) }
-                Button("Apple Watch") { model.start(heartRateSource: .watch) }
+                Button(model.strapName) { begin(.strap) }
+                Button("Apple Watch") { begin(.watch) }
             } else {
-                Button("Apple Watch") { model.start(heartRateSource: .watch) }
-                Button(model.strapName) { model.start(heartRateSource: .strap) }
+                Button("Apple Watch") { begin(.watch) }
+                Button(model.strapName) { begin(.strap) }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Your chest strap and Apple Watch can both read heart rate. A strap is usually more accurate.")
         }
+    }
+
+    /// With a watch, the run waits for Start there (so the phone can go away first); without, it starts.
+    private func begin(_ source: RunHeartRateSource?) {
+        if model.canStartOnWatch { model.getReady(heartRateSource: source) } else { model.start(heartRateSource: source) }
+    }
+
+    /// Ready on the watch: put the phone away, then turn the crown or press Start there.
+    private var gettingReady: some View {
+        VStack(spacing: KXSpacing.md) {
+            HStack(alignment: .top, spacing: KXSpacing.md) {
+                Image(systemName: "applewatch.radiowaves.left.and.right")
+                    .font(.title2)
+                    .foregroundStyle(KXColor.accent)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Ready on your watch").font(KXFont.bodyEmphasis).foregroundStyle(KXColor.ink)
+                    Text("Phone away, then start on your watch. Or start here.")
+                        .font(KXFont.callout).foregroundStyle(KXColor.inkSecondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .kxCard(.tinted)
+            Button("Start here") { model.start() }
+                .buttonStyle(.kx(.primary, fullWidth: true))
+                .accessibilityIdentifier("run.startHere")
+        }
+        .padding(KXSpacing.screenMargin)
     }
 
     /// "On a treadmill": no GPS; distance from the set speed or the step counter.
@@ -393,7 +425,10 @@ struct RunWorkoutView: View {
     private func header(trailing: AnyView) -> some View {
         HStack(spacing: KXSpacing.md) {
             KXIconButton(systemImage: "xmark", accessibilityLabel: model.phase == .ready ? "Close" : "Leave run", size: 36) {
-                if model.phase == .ready { onClose() } else { showLeave = true }
+                if model.phase == .ready {
+                    model.cancelGettingReady()
+                    onClose()
+                } else { showLeave = true }
             }
             VStack(alignment: .leading, spacing: 0) {
                 KXOverline(model.phase == .ready ? "Run" : "Run · live", color: KXColor.run)

@@ -24,7 +24,9 @@ struct KinetixWatchApp: App {
                         RunListView()
                     }
                 case .running:
-                    if workout.isGym {
+                    if workout.isMirroring && workout.mirrorIsReady {
+                        MirrorReadyView()
+                    } else if workout.isGym {
                         GymLiveView()
                     } else if workout.isFunctional {
                         FunctionalLiveView()

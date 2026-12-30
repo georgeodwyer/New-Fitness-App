@@ -42,6 +42,10 @@ final class RunWorkoutManager: NSObject {
     /// The phone's summary, kept until its "ended" message arrives.
     @ObservationIgnored private var pendingWrapUp: RunWrapUp?
     private(set) var mirrorIsStructured = false
+    /// The phone's run is getting ready: show Start (crown or button) until it begins.
+    private(set) var mirrorIsReady = false
+    /// Getting ready: the phone has a good GPS fix.
+    private(set) var mirrorGPSReady = false
     private(set) var mirrorUnits: UnitSystem?
     @ObservationIgnored private var mirrorRunId: UUID?
     @ObservationIgnored private var lastFrameAt: Date?
@@ -429,6 +433,8 @@ final class RunWorkoutManager: NSObject {
         phoneWrapUp = nil
         pendingWrapUp = nil
         mirrorIsStructured = false
+        mirrorIsReady = false
+        mirrorGPSReady = false
         mirrorUnits = nil
         mirrorRunId = nil
         isGym = false
@@ -739,6 +745,16 @@ final class RunWorkoutManager: NSObject {
 
     /// "Join iPhone workout": the watch app was closed during a session on the phone. Ask the
     /// phone for its session; a reply opens it here again (with heart rate).
+    /// Getting ready: starts the phone's run (crown or Start). Shown as started straight away;
+    /// the phone's next frame confirms it.
+    func startPhoneRun() {
+        guard isMirroring, mirrorIsReady else { return }
+        sendToPhone(.command(.start))
+        mirrorIsReady = false
+        // The crown beeps by itself; this is the strong "go" buzz for both.
+        Self.goBuzz()
+    }
+
     func joinPhoneWorkout() {
         guard !isMirroring else { return }
         isLookingForPhoneWorkout = true
@@ -783,6 +799,8 @@ final class RunWorkoutManager: NSObject {
         isPhoneLinkStale = false
         snapshot = frame.snapshot
         mirrorIsStructured = frame.isStructured
+        mirrorIsReady = frame.isReady == true
+        mirrorGPSReady = frame.gpsReady == true
         mirrorUnits = frame.units
         if option?.title != frame.title {
             option = WatchRunOption(id: frame.runId, source: .free, title: frame.title)

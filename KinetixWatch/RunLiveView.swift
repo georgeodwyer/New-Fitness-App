@@ -624,3 +624,43 @@ struct TrackSuggestionView: View {
         }
     }
 }
+
+/// The phone's run is getting ready: put the phone away, then turn the crown forward or press
+/// Start (double tap works too). Nothing is timed until then.
+struct MirrorReadyView: View {
+    @State private var workout = RunWorkoutManager.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            WatchOverline(workout.option?.title ?? "Run", color: WatchColor.run, font: WatchFont.heading)
+            Text("READY").font(WatchFont.title(34))
+            Label(workout.mirrorGPSReady ? "GPS ready" : "Finding GPS…",
+                  systemImage: workout.mirrorGPSReady ? "location.fill" : "location.slash")
+                .font(WatchFont.heading)
+                .foregroundStyle(workout.mirrorGPSReady ? WatchColor.good : WatchColor.inkSecondary)
+            Text("Phone away, then turn the crown or press Start.")
+                .font(.caption2)
+                .foregroundStyle(WatchColor.inkSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button {
+                workout.startPhoneRun()
+            } label: {
+                Label("Start", systemImage: "play.fill")
+            }
+            .buttonStyle(WatchFilledButtonStyle())
+            .doubleTapShortcut()
+            .accessibilityIdentifier("watch.startPhoneRun")
+            if workout.isPhoneLinkStale {
+                Label("Waiting for iPhone…", systemImage: "iphone.slash").font(.caption2).foregroundStyle(WatchColor.warning)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // A firm turn of the crown forward starts the run (any crown setting but Off).
+        .modifier(CrownGesture(settings: workout.controls,
+                               isEnabled: workout.mirrorIsReady,
+                               symbol: { $0 == .forward ? "play.fill" : nil },
+                               tint: { _ in WatchColor.accent },
+                               action: { _ in workout.startPhoneRun() }))
+    }
+}
