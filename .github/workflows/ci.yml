@@ -27,9 +27,9 @@ jobs:
 
   ios:
     name: iOS app build & tests
-    # Apple-silicon Mac. GitHub's Intel Macs ran short (Dec 2026: jobs waited 15 minutes
-    # and were cancelled without starting); if that happens here, try macos-15-intel.
-    runs-on: macos-15
+    # GitHub's Mac capacity comes and goes: when jobs wait 15 minutes and are cancelled
+    # without starting, switch between macos-15 (Apple silicon) and macos-15-intel.
+    runs-on: macos-15-intel
     permissions:
       contents: write
     steps:
