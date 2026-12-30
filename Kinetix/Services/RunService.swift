@@ -16,8 +16,14 @@ enum RunService {
         let readings = await HealthService.shared.heartRates(from: log.startedAt, to: end.addingTimeInterval(30))
         guard !readings.isEmpty else { return }
         // Time into the run (exact without pauses; close enough with them).
-        let health = readings.map { HeartRateSample(elapsed: $0.date.timeIntervalSince(log.startedAt), bpm: $0.bpm) }
-            .filter { $0.elapsed >= 0 && $0.elapsed <= log.durationSeconds + 30 && $0.bpm > 30 && $0.bpm < 250 }
+        let start = log.startedAt
+        let latest: Double = log.durationSeconds + 30
+        var health: [HeartRateSample] = []
+        for reading in readings {
+            let elapsed: Double = reading.date.timeIntervalSince(start)
+            guard elapsed >= 0, elapsed <= latest, reading.bpm > 30, reading.bpm < 250 else { continue }
+            health.append(HeartRateSample(elapsed: elapsed, bpm: reading.bpm))
+        }
         let filled = Split.fillingHeartRates(splits, samples: health)
         guard filled != splits else { return }
         log.splitsData = StoredJSON.encode(filled)
