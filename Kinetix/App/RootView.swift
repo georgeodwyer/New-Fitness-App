@@ -16,6 +16,8 @@ struct RootView: View {
     @State private var showStoreRecovered = Persistence.recoveredFromBrokenStore
     /// "What's new" after an update (once per release).
     @State private var whatsNew: WhatsNew.Release?
+    /// Bumped when the app comes forward or a session closes, to look for new milestones.
+    @State private var celebrationCheck = 0
     /// A workout a friend shared, opened from Messages, AirDrop or Files.
     @State private var sharedWorkout: SharedRunWorkout?
     @State private var sharedWorkoutUnreadable = false
@@ -40,6 +42,9 @@ struct RootView: View {
                 whatsNew = WhatsNew.pending(isNewInstall: profiles.isEmpty)
             }
         }
+        .celebrations(units: profiles.first?.units ?? UnitPreference.stored, trigger: celebrationCheck,
+                      isEnabled: router.presentedSession == nil && whatsNew == nil && !showSplash && !profiles.isEmpty)
+        .onChange(of: router.presentedSession == nil) { _, closed in if closed { celebrationCheck += 1 } }
         .sheet(item: $whatsNew) { release in
             WhatsNewView(release: release) {
                 WhatsNew.markSeen(release)
@@ -114,6 +119,7 @@ struct RootView: View {
         .onChange(of: scenePhase, initial: true) { _, phase in
             // Keep detailed sessions generated about two weeks ahead.
             if phase == .active {
+                celebrationCheck += 1
                 // For "a week away" notifications.
                 UserDefaults.standard.set(Date(), forKey: TrainingNotifications.Keys.lastOpened)
                 // Back in the app mid-workout: bring the watch up to date.

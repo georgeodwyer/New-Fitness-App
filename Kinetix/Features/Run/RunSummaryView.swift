@@ -31,6 +31,10 @@ struct RunSummaryView: View {
     }
 
     var body: some View {
+        summaryContent.celebrations(units: units)
+    }
+
+    private var summaryContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: KXSpacing.xl) {
                 VStack(alignment: .leading, spacing: KXSpacing.xs) {

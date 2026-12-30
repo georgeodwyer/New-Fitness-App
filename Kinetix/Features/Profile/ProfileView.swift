@@ -19,6 +19,7 @@ struct ProfileView: View {
                 VStack(alignment: .leading, spacing: KXSpacing.xl) {
                     TabTourCard(.profile)
                     profileCard
+                    TrophyCabinetCard(units: units)
                     ProfileLevelCard(open: openAchievements)
                     toolsCard
                 }
