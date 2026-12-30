@@ -137,6 +137,20 @@ enum StrainService {
             .reduce(0) { $0 + StrainTarget.plannedLoad(minutes: $1.plannedDurationMinutes, effort: $1.plannedEffort) }
     }
 
+    /// Each day's planned sessions as load (start of day → load), the last 30 days, nil without a plan.
+    /// Skipped sessions count: they were the plan for that day.
+    static func plannedLoadByDay(sessions: [PlannedSessionModel], hasPlan: Bool, now: Date = .now) -> [Date: Double]? {
+        guard hasPlan else { return nil }
+        let calendar = Calendar.kinetix
+        let from = calendar.startOfDay(for: now.addingTimeInterval(-31 * 86_400))
+        var loads: [Date: Double] = [:]
+        for session in sessions where !session.isSoftDeleted && (session.plan?.isActive ?? true) && session.date >= from && session.date <= now {
+            loads[calendar.startOfDay(for: session.date), default: 0] +=
+                StrainTarget.plannedLoad(minutes: session.plannedDurationMinutes, effort: session.plannedEffort)
+        }
+        return loads
+    }
+
     /// Today's recovery score. None until last night's data is in (a partial one would mislead).
     static func recovery(health: HealthInputs, checkIn: RecoveryCheckIn?) -> RecoveryScore? {
         guard !health.isWaitingForLastNight else { return nil }
@@ -153,6 +167,7 @@ enum StrainService {
             activities: activities(runs: runs, lifts: lifts, external: external, sessions: sessions, zones: zones),
             steps: health.steps,
             plannedLoadToday: plannedLoadToday(sessions: sessions, hasPlan: profile != nil, now: now),
-            recovery: recovery, legSoreness: checkIn?.legSoreness, now: now, calendar: .kinetix)
+            recovery: recovery, legSoreness: checkIn?.legSoreness, now: now, calendar: .kinetix,
+            plannedLoadByDay: plannedLoadByDay(sessions: sessions, hasPlan: profile != nil, now: now))
     }
 }

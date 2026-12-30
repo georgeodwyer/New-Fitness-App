@@ -282,7 +282,7 @@ struct HomeView: View {
             if !layout.visibleCards.contains(.checkIn), data.todaysCheckIn == nil { checkInCard(data) }
             StrainCard(report: data.strain, isWaitingForLastNight: inputs.isWaitingForLastNight)
         case .dailyLoad:
-            DailyStrainChart(days: data.strain.days, target: data.strain.target)
+            DailyStrainChart(days: data.strain.days, target: data.strain.target, dayTargets: data.strain.dayTargets)
         case .week:
             WeekProgressCard(data: data, units: units)
         case .weekStrip:

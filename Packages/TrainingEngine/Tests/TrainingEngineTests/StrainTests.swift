@@ -243,6 +243,22 @@ final class StrainTests: XCTestCase {
         XCTAssertTrue(report.target.contains(report.today.strain))
     }
 
+    func testEachPastDayHasItsOwnTarget() {
+        let today = calendar.startOfDay(for: now)
+        let hardDay = calendar.date(byAdding: .day, value: -3, to: today)!
+        let restDay = calendar.date(byAdding: .day, value: -2, to: today)!
+        let planned: [Date: Double] = [hardDay: StrainTarget.plannedLoad(minutes: 60, effort: 8)]
+        let report = StrainReport.make(activities: [], steps: [], plannedLoadToday: 0, recovery: nil, now: now,
+                                       calendar: calendar, plannedLoadByDay: planned)
+        let hard = try! XCTUnwrap(report.dayTargets[hardDay])
+        let rest = try! XCTUnwrap(report.dayTargets[restDay])
+        XCTAssertGreaterThan(hard.middle, rest.middle + 10, "A planned hard day has a higher target than a rest day")
+        XCTAssertEqual(report.dayTargets[today], report.target, "Today uses today's target")
+        // Without a plan there are no per-day targets.
+        let noPlan = StrainReport.make(activities: [], steps: [], plannedLoadToday: nil, recovery: nil, now: now, calendar: calendar)
+        XCTAssertTrue(noPlan.dayTargets.isEmpty)
+    }
+
     func testWeekVsUsual() {
         let today = calendar.startOfDay(for: now)
         let activities = (0..<28).map { day in

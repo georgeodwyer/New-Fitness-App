@@ -564,7 +564,7 @@ struct TodayBodyDetailView: View {
                         }
                     }
                     // Readiness in one place: the last days' exertion and body data from Apple Health.
-                    DailyStrainChart(days: report.days, target: report.target)
+                    DailyStrainChart(days: report.days, target: report.target, dayTargets: report.dayTargets)
                     BodyCard()
                 }
                 .padding(KXSpacing.screenMargin)
@@ -830,10 +830,17 @@ struct RecoveryBreakdownSection: View {
 
 // MARK: - Daily strain chart
 
-/// Strain per day for the last week or month, with today's target marked.
+/// Strain per day for the last week or month, each day against its own target (that day's
+/// planned sessions plus everyday activity; today's also takes recovery into account).
 struct DailyStrainChart: View {
     let days: [DayStrain]
     var target: StrainTarget?
+    /// Each day's own target (start of day → target). Empty: today's target is shown for all days.
+    var dayTargets: [Date: StrainTarget] = [:]
+
+    private func target(for day: DayStrain) -> StrainTarget? {
+        dayTargets.isEmpty ? target : dayTargets[Calendar.kinetix.startOfDay(for: day.date)]
+    }
     @State private var selected: Date?
     @AppStorage("dashboard.loadRange") private var range = 7
 
@@ -862,22 +869,30 @@ struct DailyStrainChart: View {
                 .accessibilityIdentifier("dashboard.loadRange")
             }
             Chart {
-                if let target {
+                if dayTargets.isEmpty, let target {
                     // Today's target as a shaded band behind the bars.
                     RectangleMark(yStart: .value("Low", target.low), yEnd: .value("High", target.high))
                         .foregroundStyle(KXColor.accent.opacity(0.1))
-                }
-                ForEach(shown) { day in
-                    BarMark(x: .value("Day", day.date, unit: .day), y: .value("Exertion", day.strain), width: .fixed(isWeek ? 26 : 7))
-                        .foregroundStyle(barColor(day))
-                        .cornerRadius(isWeek ? 6 : 3)
-                }
-                if let target {
                     ForEach([target.low, target.high], id: \.self) { value in
                         RuleMark(y: .value("Target", value))
                             .foregroundStyle(KXColor.accent.opacity(0.6))
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                     }
+                } else {
+                    // Each day's own target, as a band behind that day's bar.
+                    ForEach(shown) { day in
+                        if let dayTarget = target(for: day) {
+                            RectangleMark(x: .value("Day", day.date, unit: .day),
+                                          yStart: .value("Low", dayTarget.low), yEnd: .value("High", dayTarget.high),
+                                          width: .ratio(isWeek ? 0.9 : 1))
+                                .foregroundStyle(KXColor.accent.opacity(Calendar.kinetix.isDateInToday(day.date) ? 0.22 : 0.12))
+                        }
+                    }
+                }
+                ForEach(shown) { day in
+                    BarMark(x: .value("Day", day.date, unit: .day), y: .value("Exertion", day.strain), width: .fixed(isWeek ? 26 : 7))
+                        .foregroundStyle(barColor(day))
+                        .cornerRadius(isWeek ? 6 : 3)
                 }
                 if let day = selectedDay {
                     RuleMark(x: .value("Day", day.date, unit: .day))
@@ -904,7 +919,9 @@ struct DailyStrainChart: View {
             .chartXSelection(value: $selected)
             .frame(height: 190)
             .accessibilityLabel("Daily exertion, last \(range) days")
-            Text(target == nil ? "Touch and drag across the chart to see each day." : "The shaded band is today's target; amber days went over it. Touch and drag to see each day.")
+            Text(target == nil && dayTargets.isEmpty ? "Touch and drag across the chart to see each day."
+                 : dayTargets.isEmpty ? "The shaded band is today's target; amber days went over it. Touch and drag to see each day."
+                 : "The shaded bands are each day's target, from that day's plan; amber days went over theirs. Touch and drag to see each day.")
                 .font(KXFont.caption2).foregroundStyle(KXColor.inkTertiary)
         }
         .kxCard()
@@ -913,7 +930,7 @@ struct DailyStrainChart: View {
     /// Today in the accent colour, days over the target in amber, the rest in the run colour.
     private func barColor(_ day: DayStrain) -> Color {
         if Calendar.kinetix.isDateInToday(day.date) { return KXColor.accent }
-        if let target, day.strain > target.high { return KXColor.warning }
+        if let dayTarget = target(for: day), day.strain > dayTarget.high { return KXColor.warning }
         return KXColor.run
     }
 
@@ -921,6 +938,10 @@ struct DailyStrainChart: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(day.date.formatted(.dateTime.weekday(.abbreviated).day().month())).font(KXFont.caption2Emphasis)
             Text("Exertion \(TodayFormat.one(day.strain))").font(KXFont.caption2Emphasis)
+            if let dayTarget = target(for: day) {
+                Text("Target \(Int(dayTarget.low.rounded()))–\(Int(dayTarget.high.rounded()))").font(KXFont.caption2)
+                    .foregroundStyle(KXColor.inkSecondary)
+            }
             ForEach(day.activities.prefix(4)) { activity in
                 Text(activity.name).font(KXFont.caption2)
             }

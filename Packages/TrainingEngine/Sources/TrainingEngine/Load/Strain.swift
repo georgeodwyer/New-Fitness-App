@@ -596,12 +596,18 @@ public struct StrainReport: Equatable, Sendable {
     public var legs: LegsLoad
     /// The last 7 days' load against an average week of the last 28 (1.0 = usual), nil early on.
     public var weekVsUsual: Double?
+    /// Each past day's target (start of day → target), worked out from that day's planned
+    /// sessions and the everyday activity before it. Empty without a plan.
+    public var dayTargets: [Date: StrainTarget] = [:]
 
     /// - Parameters:
     ///   - activities: sessions and other workouts (not steps).
     ///   - steps: daily step totals; workouts' share of steps is taken off (runs ≈ 1 step per 1.1 m).
+    ///   - plannedLoadByDay: each day's planned sessions as load (start of day → load), for past
+    ///     days' targets; nil without a plan.
     public static func make(activities: [StrainActivity], steps: [HealthDay], plannedLoadToday: Double?,
-                            recovery: RecoveryScore?, legSoreness: Int? = nil, now: Date, calendar: Calendar) -> StrainReport {
+                            recovery: RecoveryScore?, legSoreness: Int? = nil, now: Date, calendar: Calendar,
+                            plannedLoadByDay: [Date: Double]? = nil) -> StrainReport {
         let today = calendar.startOfDay(for: now)
         func dayActivities(_ date: Date) -> [StrainActivity] {
             guard let next = calendar.date(byAdding: .day, value: 1, to: date) else { return [] }
@@ -639,8 +645,24 @@ public struct StrainReport: Equatable, Sendable {
             if last28 > 0 { weekVsUsual = last7 / last28 }
         }
 
-        return StrainReport(today: todayStrain, days: days, target: target, recovery: recovery,
-                            legs: LegsLoad.make(activities: activities, now: now, calendar: calendar).feeling(legSoreness),
-                            weekVsUsual: weekVsUsual)
+        // Past days: their own planned sessions and the everyday activity of the fortnight
+        // before (recovery isn't known for past days, so it isn't applied).
+        var dayTargets: [Date: StrainTarget] = [:]
+        if let plannedLoadByDay {
+            for (index, day) in days.enumerated() where index < days.count - 1 {
+                let before = days[max(0, index - 14)..<index]
+                let loads = before.compactMap { $0.activities.first { $0.source == .steps }?.load }
+                let everyday = loads.count >= 3 ? HealthTrend.median(loads) : Strain.load(steps: 7000)
+                dayTargets[day.date] = StrainTarget.make(plannedLoad: plannedLoadByDay[day.date] ?? 0, everydayLoad: everyday,
+                                                         usualDailyLoad: 0, recovery: nil)
+            }
+            dayTargets[today] = target
+        }
+
+        var report = StrainReport(today: todayStrain, days: days, target: target, recovery: recovery,
+                                  legs: LegsLoad.make(activities: activities, now: now, calendar: calendar).feeling(legSoreness),
+                                  weekVsUsual: weekVsUsual)
+        report.dayTargets = dayTargets
+        return report
     }
 }
