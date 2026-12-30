@@ -34,7 +34,7 @@ struct TrophyCardView: View {
                            startRadius: 10, endRadius: 360)
             VStack(spacing: 0) {
                 HStack {
-                    Text("KINETIX").font(CardFont.condensed(17)).tracking(4).foregroundStyle(CardColor.volt)
+                    CardWordmark(height: 18, colour: CardColor.volt)
                     Spacer()
                 }
                 Spacer(minLength: 24)
@@ -110,7 +110,7 @@ struct TrophyCardView: View {
         ZStack(alignment: .topLeading) {
             content.accent
             VStack(alignment: .leading, spacing: 0) {
-                Text("KINETIX").font(CardFont.condensed(17)).tracking(4)
+                CardWordmark(height: 18, colour: CardColor.onVolt)
                 Spacer(minLength: 20)
                 ForEach(content.headline, id: \.self) { word in
                     Text(word)
@@ -150,7 +150,7 @@ struct TrophyCardView: View {
             if let improvement = content.improvement {
                 Text(improvement.uppercased()).font(CardFont.condensed(17, .condensedSemiBold)).tracking(1).foregroundStyle(CardColor.good)
             }
-            Text("KINETIX").font(CardFont.condensed(13)).tracking(3).foregroundStyle(CardColor.volt).padding(.top, 4)
+            CardWordmark(height: 14, colour: CardColor.volt).padding(.top, 6)
         }
         .padding(.horizontal, 26)
         .padding(.vertical, 18)
@@ -267,5 +267,21 @@ struct TrophyShareView: View {
         renderer.scale = 3
         renderer.isOpaque = style != .sticker
         return renderer.uiImage
+    }
+}
+
+/// The Kinetix logo (chevrons and wordmark) in one colour, for award cards.
+struct CardWordmark: View {
+    let height: CGFloat
+    let colour: Color
+
+    var body: some View {
+        Image("WordmarkWhite")
+            .renderingMode(.template)
+            .resizable()
+            .scaledToFit()
+            .frame(height: height)
+            .foregroundStyle(colour)
+            .accessibilityLabel("Kinetix")
     }
 }
