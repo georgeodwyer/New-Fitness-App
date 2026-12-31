@@ -1,10 +1,10 @@
 # Share cards: locked-in set (not built yet)
 
-Agreed with George on 31 Dec 2026. These sit alongside the existing styles on the
+Agreed with George on 31 Dec 2026 (run receipt moved to storytelling). These sit alongside the existing styles on the
 **Card** tab when sharing a run. Mock-ups: `share-board-run-data.png` and
 `share-board-story.png` in this folder.
 
-## Run data (13)
+## Run data (12)
 
 | # | Card | What it shows |
 |---|------|---------------|
@@ -12,7 +12,6 @@ Agreed with George on 31 Dec 2026. These sit alongside the existing styles on th
 | 2 | Neon route | The route glowing volt on black, with distance, time, pace |
 | 3 | Pace heat map | The route coloured by pace (blue easy → red fast) |
 | 4 | Splits skyline | A bar per km, taller = faster, fastest in volt; calls out a negative split |
-| 5 | Run receipt | Splits printed as a shop receipt with totals and a barcode |
 | 8 | Big type | One huge distance number, time, pace and heart rate underneath |
 | A | Route with km markers | Numbered pins at each km on the route, splits underneath |
 | B | Heart-rate route | The route coloured by heart-rate zone, time in each zone |
@@ -22,12 +21,13 @@ Agreed with George on 31 Dec 2026. These sit alongside the existing styles on th
 | F | Contour map | The route over contour lines (trail and hill runs) |
 | G | Speedo | Average pace as a speedometer dial |
 
-## Storytelling (6)
+## Storytelling (7)
 
 | # | Card | What it shows |
 |---|------|---------------|
 | 6 | Race bib | The run as a race number: distance as the bib number, time and pace |
 | 10 | Passport stamp | An ink stamp with place, date and route shape; extra stamps for milestones |
+| 5 | Run receipt | Splits printed as a shop receipt with totals and a barcode |
 | I | Boarding pass | Home → Home, "flight time", class (run type), gate (zone) |
 | L | Training diary | Handwritten-style page from the run's notes and effort, time highlighted |
 | M | Polaroids | The runner's photo and the route as two captioned Polaroids |
