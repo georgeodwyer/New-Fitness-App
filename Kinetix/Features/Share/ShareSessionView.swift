@@ -29,6 +29,7 @@ struct ShareSessionView: View {
     @State private var raceName = ""
     @State private var raceBib = ""
     @AppStorage("share.sticker.darkText") private var darkText = false
+    @AppStorage("share.card.background") private var cardBackground: ShareBackground = .original
     @AppStorage("share.details.splits") private var showSplits = true
     @AppStorage("share.details.pace") private var showPace = true
     @AppStorage("share.details.heartRate") private var showHeartRate = true
@@ -137,6 +138,7 @@ struct ShareSessionView: View {
         .onChange(of: style) { renderCard() }
         .onChange(of: design) { renderCard() }
         .onChange(of: darkText) { renderCard() }
+        .onChange(of: cardBackground) { renderCard() }
         .onChange(of: diaryNote) { renderCard() }
         .onChange(of: raceName) { renderCard() }
         .onChange(of: raceBib) { renderCard() }
@@ -158,7 +160,8 @@ struct ShareSessionView: View {
 
     private var preview: some View {
         ZStack {
-            if (design == nil && (style == .sticker || style == .details)) || design?.isSticker == true {
+            if (design == nil && (style == .sticker || style == .details)) || design?.isSticker == true
+                || (design != nil && cardBackground == .clear) {
                 // A dark backdrop so the sticker is visible.
                 RoundedRectangle(cornerRadius: KXRadius.md).fill(CardColor.surfaceTint)
             }
@@ -215,9 +218,10 @@ struct ShareSessionView: View {
     private func renderCard() {
         if let design, let story {
             let renderer = ImageRenderer(content: ShareDesignView(design: design, story: story, photo: photo, note: diaryNote,
-                                                                  raceName: raceName, bib: raceBib, darkText: darkText))
+                                                                  raceName: raceName, bib: raceBib, darkText: darkText,
+                                                                  background: cardBackground))
             renderer.scale = 3
-            renderer.isOpaque = !design.isSticker
+            renderer.isOpaque = !design.isSticker && cardBackground != .clear
             rendered = renderer.uiImage
             return
         }
@@ -300,6 +304,16 @@ struct ShareSessionView: View {
 
     /// What a few designs ask for: notes for the diary, the race's name and number.
     @ViewBuilder private var designInputs: some View {
+        if let design, !design.isSticker {
+            VStack(alignment: .leading, spacing: KXSpacing.xs) {
+                KXOverline("Background")
+                Picker("Background", selection: $cardBackground) {
+                    ForEach(ShareBackground.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("share.background")
+            }
+        }
         if design?.needsNote == true {
             VStack(alignment: .leading, spacing: KXSpacing.xs) {
                 KXOverline("Diary notes")

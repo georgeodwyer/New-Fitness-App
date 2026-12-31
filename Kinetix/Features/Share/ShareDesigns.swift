@@ -9,7 +9,7 @@ import TrainingEngine
 enum ShareDesign: String, CaseIterable, Identifiable {
     // Cards: run data
     case minimalRoute, neonRoute, paceHeat, splitsSkyline, bigType, kmMarkers, heartRoute
-    case departureBoard, intervalBlocks, heartbeat, contourMap, speedo
+    case departureBoard, intervalBlocks, heartbeat, beatPerKm, contourMap, speedo
     // Cards: stories
     case raceBib, passportStamp, receipt, boardingPass, diary, polaroids, raceDay
     // Stickers on a photo
@@ -26,7 +26,7 @@ enum ShareDesign: String, CaseIterable, Identifiable {
     var group: Group {
         switch self {
         case .minimalRoute, .neonRoute, .paceHeat, .splitsSkyline, .bigType, .kmMarkers, .heartRoute,
-             .departureBoard, .intervalBlocks, .heartbeat, .contourMap, .speedo: return .runData
+             .departureBoard, .intervalBlocks, .heartbeat, .beatPerKm, .contourMap, .speedo: return .runData
         case .raceBib, .passportStamp, .receipt, .boardingPass, .diary, .polaroids, .raceDay: return .stories
         case .statsStack, .routeStatsRow, .bigCorner, .roundBadge, .paceRoute, .splitsBars, .hillProfile: return .onPhoto
         case .sideColumn, .shadedStrip, .verticalLine, .baselineRow, .headlineCorner, .ruledColumn: return .sideOfPhoto
@@ -47,6 +47,7 @@ enum ShareDesign: String, CaseIterable, Identifiable {
         case .departureBoard: return "Departures"
         case .intervalBlocks: return "Intervals"
         case .heartbeat: return "Heartbeat"
+        case .beatPerKm: return "Beat per km"
         case .contourMap: return "Contours"
         case .speedo: return "Speedo"
         case .raceBib: return "Race bib"
@@ -79,7 +80,8 @@ enum ShareDesign: String, CaseIterable, Identifiable {
         case .splitsSkyline, .splitsBars: return "chart.bar.fill"
         case .bigType, .bigCorner: return "textformat.size"
         case .kmMarkers: return "mappin.and.ellipse"
-        case .heartRoute, .heartbeat: return "heart.fill"
+        case .heartRoute: return "heart.fill"
+        case .heartbeat, .beatPerKm: return "waveform.path.ecg"
         case .departureBoard: return "tram.fill"
         case .intervalBlocks: return "square.stack.3d.up.fill"
         case .contourMap, .hillProfile: return "mountain.2.fill"
@@ -113,7 +115,8 @@ enum ShareDesign: String, CaseIterable, Identifiable {
         case .heartRoute: return story.route.count > 1 && story.routeZones.contains { $0 > 0 }
         case .splitsSkyline, .splitsBars, .departureBoard, .receipt: return story.splits.count >= 2
         case .intervalBlocks: return story.reps.count >= 2
-        case .heartbeat: return story.maxHeartRate != nil
+        case .heartbeat: return story.heartSamples.count >= 10
+        case .beatPerKm: return story.splits.count >= 2 && story.splits.filter { $0.averageHeartRate != nil }.count >= 2
         case .contourMap: return story.route.count > 1 && (story.elevationGain ?? 0) >= 20
         case .hillProfile: return story.elevationProfile.count >= 3
         default: return true
@@ -156,6 +159,11 @@ struct RunStory {
     var fastestPace: Double?
     var slowestPace: Double?
     var newBest: String?
+    /// The run's heart rate over time, and the runner's zones (for colouring).
+    var heartSamples: [HeartRateSample]
+    var zones: HeartRateZones?
+
+    func zone(for bpm: Double) -> Int { zones?.zone(for: bpm) ?? 0 }
 
     private var format: DisplayFormat { DisplayFormat(units: units) }
     var distanceText: String { String(format: "%.2f", Units.distance(meters: distanceMeters, in: units)) }
@@ -228,6 +236,8 @@ struct RunStory {
 
         // Heart-rate zone along the route.
         let samples = log.heartRateSamples
+        heartSamples = samples
+        self.zones = zones
         if let zones, !samples.isEmpty {
             var j = 0
             routeZones = route.map { point in
@@ -294,26 +304,73 @@ private func zoneColour(_ zone: Int) -> Color {
     zone >= 1 ? CardColor.zones[min(zone, 5) - 1] : CardColor.slate
 }
 
+/// What sits behind a card: as designed, plain dark, plain light, or nothing (to lay over a photo).
+enum ShareBackground: String, CaseIterable, Identifiable {
+    case original, dark, light, clear
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .original: return "Original"
+        case .dark: return "Dark"
+        case .light: return "Light"
+        case .clear: return "See-through"
+        }
+    }
+}
+
+/// The text colours for a card's background.
+struct SharePalette {
+    enum Tone { case dark, light, volt }
+    var tone: Tone
+    var fg: Color {
+        switch tone {
+        case .dark: return CardColor.ink
+        case .light: return Color(white: 0.1)
+        case .volt: return CardColor.onVolt
+        }
+    }
+    var fg2: Color {
+        switch tone {
+        case .dark: return CardColor.inkSecondary
+        case .light: return Color(white: 0.42)
+        case .volt: return CardColor.onVolt.opacity(0.7)
+        }
+    }
+    /// Volt on dark; black on light, where volt can't be read.
+    var accent: Color { tone == .dark ? CardColor.volt : fg }
+}
+
+private struct SharePaletteKey: EnvironmentKey { static let defaultValue = SharePalette(tone: .dark) }
+extension EnvironmentValues {
+    var sharePalette: SharePalette {
+        get { self[SharePaletteKey.self] }
+        set { self[SharePaletteKey.self] = newValue }
+    }
+}
+
 /// The Kinetix logo in one colour.
 private struct Logo: View {
-    var colour: Color = CardColor.volt
+    var colour: Color?
     var height: CGFloat = 14
-    var body: some View { CardWordmark(height: height, colour: colour) }
+    @Environment(\.sharePalette) private var palette
+    var body: some View { CardWordmark(height: height, colour: colour ?? palette.accent) }
 }
 
 private struct Label2: View {
     let text: String
-    var colour: Color = CardColor.inkSecondary
+    var colour: Color?
     var size: CGFloat = 11
-    var body: some View { Text(text.uppercased()).font(CardFont.label(size)).tracking(1.6).foregroundStyle(colour) }
+    @Environment(\.sharePalette) private var palette
+    var body: some View { Text(text.uppercased()).font(CardFont.label(size)).tracking(1.6).foregroundStyle(colour ?? palette.fg2) }
 }
 
 private struct Big: View {
     let text: String
     var size: CGFloat
-    var colour: Color = CardColor.ink
+    var colour: Color?
+    @Environment(\.sharePalette) private var palette
     var body: some View {
-        Text(text).font(CardFont.condensed(size)).monospacedDigit().foregroundStyle(colour).lineLimit(1).minimumScaleFactor(0.5)
+        Text(text).font(CardFont.condensed(size)).monospacedDigit().foregroundStyle(colour ?? palette.fg).lineLimit(1).minimumScaleFactor(0.5)
     }
 }
 
@@ -329,6 +386,8 @@ struct ShareDesignView: View {
     var bib = ""
     /// Stickers: dark text for light photos.
     var darkText = false
+    /// Cards: what sits behind.
+    var background: ShareBackground = .original
 
     static let cardSize = CGSize(width: 360, height: 640)
     static let landscapeSize = CGSize(width: 640, height: 400)
@@ -349,6 +408,7 @@ struct ShareDesignView: View {
             case .departureBoard: departureBoard
             case .intervalBlocks: intervalBlocks
             case .heartbeat: heartbeat
+            case .beatPerKm: beatPerKm
             case .contourMap: contourMap
             case .speedo: speedo
             case .raceBib: raceBib
@@ -376,13 +436,46 @@ struct ShareDesignView: View {
         .environment(\.colorScheme, .dark)
     }
 
-    private func card<Content: View>(_ background: Color, @ViewBuilder _ content: () -> Content) -> some View {
-        ZStack(alignment: .topLeading) {
-            background
+    /// How the card is drawn when shown as designed.
+    private var nativeTone: SharePalette.Tone {
+        switch design {
+        case .minimalRoute, .passportStamp, .diary: return .light
+        case .bigType: return .volt
+        default: return .dark
+        }
+    }
+
+    private var palette: SharePalette {
+        switch background {
+        case .original: return SharePalette(tone: nativeTone)
+        case .light: return SharePalette(tone: .light)
+        case .dark, .clear: return SharePalette(tone: .dark)
+        }
+    }
+
+    private var fg: Color { palette.fg }
+    private var fg2: Color { palette.fg2 }
+    private var accent: Color { palette.accent }
+    private var isLight: Bool { palette.tone != .dark }
+
+    /// A 360 × 640 card. `original` is its designed background; the background switch can
+    /// swap it for plain dark, plain light or nothing. Paper objects (bib, receipt, ticket,
+    /// Polaroids) keep their own colours on any background.
+    private func card<Content: View>(_ original: Color, @ViewBuilder _ content: () -> Content) -> some View {
+        let backdrop: Color = switch background {
+        case .original: original
+        case .dark: CardColor.surface
+        case .light: Color(red: 0.957, green: 0.945, blue: 0.918)
+        case .clear: .clear
+        }
+        return ZStack(alignment: .topLeading) {
+            backdrop
             content()
+                .shadow(color: background == .clear ? .black.opacity(0.5) : .clear, radius: 4, y: 1)
         }
         .frame(width: Self.cardSize.width, height: Self.cardSize.height)
         .clipped()
+        .environment(\.sharePalette, palette)
     }
 
     private var threeStats: [(String, String)] {
@@ -394,14 +487,14 @@ struct ShareDesignView: View {
     private var minimalRoute: some View {
         card(Color(red: 0.957, green: 0.945, blue: 0.918)) {
             RouteShape(route: story.route)
-                .stroke(CardColor.onVolt, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                .stroke(fg, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
                 .padding(.horizontal, 48).padding(.top, 70).padding(.bottom, 190)
             VStack(alignment: .leading, spacing: 6) {
-                HStack { Spacer(); Logo(colour: Color(white: 0.6)) }
+                HStack { Spacer(); Logo(colour: fg2) }
                 Spacer()
-                Big(text: "\(story.distanceText) \(story.unitLabel.uppercased())", size: 62, colour: CardColor.onVolt)
+                Big(text: "\(story.distanceText) \(story.unitLabel.uppercased())", size: 62)
                 Text("\(story.timeText) · \(story.paceText) \(story.paceUnit) · \(story.dateText)")
-                    .font(CardFont.text(15, .medium)).foregroundStyle(Color(white: 0.38))
+                    .font(CardFont.text(15, .medium)).foregroundStyle(fg2)
             }
             .padding(28)
         }
@@ -409,10 +502,10 @@ struct ShareDesignView: View {
 
     private var neonRoute: some View {
         card(CardColor.ground) {
-            RadialGradient(colors: [CardColor.volt.opacity(0.14), .clear], center: .center, startRadius: 20, endRadius: 320)
+            RadialGradient(colors: [accent.opacity(isLight ? 0 : 0.14), .clear], center: .center, startRadius: 20, endRadius: 320)
             ZStack {
-                RouteShape(route: story.route).stroke(CardColor.volt, lineWidth: 12).blur(radius: 9).opacity(0.7)
-                RouteShape(route: story.route).stroke(Color(red: 0.94, green: 1, blue: 0.69), style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
+                RouteShape(route: story.route).stroke(accent, lineWidth: 12).blur(radius: 9).opacity(isLight ? 0.25 : 0.7)
+                RouteShape(route: story.route).stroke(isLight ? fg : Color(red: 0.94, green: 1, blue: 0.69), style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
             }
             .padding(.horizontal, 56).padding(.top, 90).padding(.bottom, 170)
             VStack(alignment: .leading) {
@@ -422,7 +515,7 @@ struct ShareDesignView: View {
                     ForEach(Array(threeStats.enumerated()), id: \.offset) { index, stat in
                         VStack(alignment: .leading, spacing: 2) {
                             Label2(text: stat.0)
-                            Big(text: index == 0 ? story.distanceText : stat.1, size: 40, colour: index == 0 ? CardColor.volt : CardColor.ink)
+                            Big(text: index == 0 ? story.distanceText : stat.1, size: 40, colour: index == 0 ? accent : fg)
                         }
                         if index < 2 { Spacer() }
                     }
@@ -447,7 +540,7 @@ struct ShareDesignView: View {
                     Spacer()
                     Text("\(story.fastestPace.map { Units.formatPace(Pace(secondsPerKm: $0), units: story.units) } ?? "") fastest")
                 }
-                .font(CardFont.text(13, .semiBold)).foregroundStyle(CardColor.inkSecondary)
+                .font(CardFont.text(13, .semiBold)).foregroundStyle(fg2)
                 Logo().padding(.top, 8)
             }
             .padding(26)
@@ -462,7 +555,7 @@ struct ShareDesignView: View {
                 ForEach(Array(seconds.enumerated()), id: \.offset) { _, value in
                     let share = slowest > fastest ? 0.45 + 0.55 * (slowest - value) / (slowest - fastest) : 0.8
                     RoundedRectangle(cornerRadius: 5)
-                        .fill(value == fastest ? CardColor.volt : CardColor.run)
+                        .fill(value == fastest ? (isLight ? CardColor.hot : CardColor.volt) : CardColor.run)
                         .frame(height: proxy.size.height * share)
                 }
             }
@@ -486,11 +579,11 @@ struct ShareDesignView: View {
                 HStack {
                     Text("1"); Spacer(); Text("\(story.splits.count)")
                 }
-                .font(CardFont.text(12, .semiBold)).foregroundStyle(CardColor.inkSecondary)
+                .font(CardFont.text(12, .semiBold)).foregroundStyle(fg2)
                 HStack(spacing: 6) {
-                    if negativeSplit { Text("Negative split").foregroundStyle(CardColor.volt) }
+                    if negativeSplit { Text("Negative split").foregroundStyle(accent) }
                     Text("fastest \(Units.formatMinutesSeconds(story.splits.map(\.durationSeconds).min() ?? 0))")
-                        .foregroundStyle(CardColor.inkSecondary)
+                        .foregroundStyle(fg2)
                     Spacer()
                     Logo()
                 }
@@ -503,23 +596,23 @@ struct ShareDesignView: View {
     private var bigType: some View {
         card(CardColor.volt) {
             VStack(alignment: .leading, spacing: 0) {
-                Logo(colour: CardColor.onVolt)
+                Logo(colour: fg)
                 Text(story.distanceText).font(CardFont.condensed(190)).lineLimit(1).minimumScaleFactor(0.4).padding(.top, 28)
                 Text(story.units == .metric ? "KILOMETRES" : "MILES").font(CardFont.condensed(58)).lineLimit(1).minimumScaleFactor(0.5)
                 Spacer()
                 Rectangle().frame(height: 2.5)
                 HStack {
-                    Big(text: story.timeText, size: 32, colour: CardColor.onVolt)
+                    Big(text: story.timeText, size: 32)
                     Spacer()
-                    Big(text: "\(story.paceText)\(story.paceUnit.uppercased())", size: 32, colour: CardColor.onVolt)
+                    Big(text: "\(story.paceText)\(story.paceUnit.uppercased())", size: 32)
                     if let hr = story.averageHeartRate {
                         Spacer()
-                        Big(text: "\(Int(hr))♥", size: 32, colour: CardColor.onVolt)
+                        Big(text: "\(Int(hr))♥", size: 32)
                     }
                 }
                 .padding(.top, 10)
             }
-            .foregroundStyle(CardColor.onVolt)
+            .foregroundStyle(fg)
             .padding(26)
         }
     }
@@ -555,7 +648,7 @@ struct ShareDesignView: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 5), spacing: 8) {
                     ForEach(Array(shown.enumerated()), id: \.offset) { index, split in
                         VStack(spacing: 0) {
-                            Text("\(index + 1)").font(CardFont.label(11)).foregroundStyle(CardColor.volt)
+                            Text("\(index + 1)").font(CardFont.label(11)).foregroundStyle(isLight ? fg2 : CardColor.volt)
                             Big(text: Units.formatMinutesSeconds(split.durationSeconds), size: 21)
                         }
                     }
@@ -593,7 +686,7 @@ struct ShareDesignView: View {
             }
             .frame(height: 10).clipShape(Capsule())
             HStack { ForEach(1...5, id: \.self) { Text("Z\($0)"); if $0 < 5 { Spacer() } } }
-                .font(CardFont.text(11, .semiBold)).foregroundStyle(CardColor.inkSecondary)
+                .font(CardFont.text(11, .semiBold)).foregroundStyle(fg2)
         }
     }
 
@@ -601,7 +694,7 @@ struct ShareDesignView: View {
         let seconds = story.splits.map(\.durationSeconds)
         let average = seconds.reduce(0, +) / Double(max(seconds.count, 1))
         let fastest = seconds.min() ?? 0
-        let amber = Color(red: 1, green: 0.76, blue: 0.24)
+        let amber = isLight ? Color(red: 0.72, green: 0.45, blue: 0) : Color(red: 1, green: 0.76, blue: 0.24)
         return card(Color(white: 0.045)) {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 6) {
@@ -612,17 +705,17 @@ struct ShareDesignView: View {
                     .padding(.top, 6)
                 ForEach(Array(story.splits.prefix(12).enumerated()), id: \.offset) { index, split in
                     let value = split.durationSeconds
-                    let status = value == fastest ? ("EXPRESS", CardColor.volt) : value < average - 3 ? ("EARLY", CardColor.good)
+                    let status = value == fastest ? ("EXPRESS", accent) : value < average - 3 ? ("EARLY", CardColor.good)
                         : value > average + 3 ? ("DELAYED", CardColor.hot) : ("ON TIME", amber)
                     HStack(spacing: 8) {
                         Text(String(format: "%02d", index + 1)).font(.system(size: 19, weight: .semibold, design: .monospaced))
-                            .frame(width: 44).padding(.vertical, 3).background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 3))
+                            .frame(width: 44).padding(.vertical, 3).background(fg.opacity(0.1), in: RoundedRectangle(cornerRadius: 3))
                         Text(Units.formatMinutesSeconds(value)).font(.system(size: 19, weight: .semibold, design: .monospaced))
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).padding(.vertical, 3)
-                            .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 3))
+                            .background(fg.opacity(0.1), in: RoundedRectangle(cornerRadius: 3))
                         Text(status.0).font(CardFont.text(11, .bold)).foregroundStyle(status.1).frame(width: 64, alignment: .trailing)
                     }
-                    .foregroundStyle(value == fastest ? CardColor.volt : amber)
+                    .foregroundStyle(value == fastest ? accent : amber)
                 }
                 Spacer()
                 HStack(alignment: .bottom) {
@@ -656,34 +749,62 @@ struct ShareDesignView: View {
                                 RoundedRectangle(cornerRadius: 5).fill(rep.inRange ? CardColor.good : CardColor.warn)
                                     .frame(height: (proxy.size.height - 22) * share)
                                 Text(Units.formatPace(rep.pace, units: story.units)).font(CardFont.text(10, .semiBold))
-                                    .foregroundStyle(CardColor.inkSecondary).lineLimit(1).minimumScaleFactor(0.6)
+                                    .foregroundStyle(fg2).lineLimit(1).minimumScaleFactor(0.6)
                             }
                         }
                     }
                 }
                 .padding(.top, 16)
-                if let target = story.repTarget { Text("Target \(target)").font(CardFont.text(13)).foregroundStyle(CardColor.inkSecondary) }
+                if let target = story.repTarget { Text("Target \(target)").font(CardFont.text(13)).foregroundStyle(fg2) }
                 HStack { Spacer(); Logo() }
             }
             .padding(26)
         }
     }
 
+    private func hrColour(_ bpm: Double) -> Color {
+        story.zones == nil ? CardColor.hot : zoneColour(max(story.zone(for: bpm), 1))
+    }
+
+    /// Your real heart rate across the run, coloured by zone, with the peak marked.
     private var heartbeat: some View {
         card(CardColor.ground) {
             VStack(alignment: .leading, spacing: 2) {
                 Label2(text: "Heartbeat")
-                Big(text: story.maxHeartRate.map { "\(Int($0))" } ?? "–", size: 96, colour: CardColor.hot)
-                Label2(text: "max bpm")
+                Big(text: story.averageHeartRate.map { "\(Int($0.rounded()))" } ?? "–", size: 96, colour: CardColor.hot)
+                Label2(text: "avg bpm")
                 Spacer()
-                HeartLine().stroke(CardColor.hot, style: StrokeStyle(lineWidth: 3, lineJoin: .round)).frame(height: 140)
+                HeartTrace(samples: story.heartSamples, duration: story.durationSeconds, splits: story.splits,
+                           colour: hrColour, labelColour: fg, tickColour: fg2)
+                    .frame(height: 190)
                 Spacer()
                 HStack {
                     Big(text: "\(story.distanceShort) \(story.unitLabel.uppercased())", size: 28)
                     Spacer()
                     Big(text: story.timeText, size: 28)
                     Spacer()
-                    Big(text: "AVG \(story.averageHeartRate.map { "\(Int($0))" } ?? "–")", size: 28, colour: CardColor.warn)
+                    Logo()
+                }
+            }
+            .padding(26)
+        }
+    }
+
+    /// Each km's (or mile's) average heart rate, one heartbeat each.
+    private var beatPerKm: some View {
+        let values = BeatStrip.beats(from: story.splits)
+        return card(CardColor.ground) {
+            VStack(alignment: .leading, spacing: 2) {
+                Label2(text: "Heart rate by \(story.units == .metric ? "km" : "mile")")
+                Big(text: "MAX \(story.maxHeartRate.map { "\(Int($0.rounded()))" } ?? "\(Int(values.compactMap { $0.bpm }.max() ?? 0))") BPM", size: 34)
+                Spacer()
+                BeatStrip(values: values, unit: story.splitUnit, colour: hrColour, tickColour: fg2)
+                    .frame(height: 220)
+                Spacer()
+                HStack {
+                    Big(text: "\(story.distanceShort) \(story.unitLabel.uppercased()) · \(story.timeText)", size: 28)
+                    Spacer()
+                    Logo()
                 }
             }
             .padding(26)
@@ -692,8 +813,8 @@ struct ShareDesignView: View {
 
     private var contourMap: some View {
         let paper = Color(red: 0.08, green: 0.07, blue: 0.05)
-        let line = Color(red: 0.36, green: 0.33, blue: 0.25)
-        let cream = Color(red: 0.96, green: 0.92, blue: 0.83)
+        let line = isLight ? Color(white: 0.75) : Color(red: 0.36, green: 0.33, blue: 0.25)
+        let cream = isLight ? fg : Color(red: 0.96, green: 0.92, blue: 0.83)
         return card(paper) {
             ZStack {
                 ForEach(1..<9, id: \.self) { ring in
@@ -707,7 +828,7 @@ struct ShareDesignView: View {
                 .padding(.horizontal, 48).padding(.top, 110).padding(.bottom, 150)
             VStack(alignment: .leading, spacing: 4) {
                 Label2(text: "\(story.runType) · \(story.elevationGain.map { DisplayFormat(units: story.units).elevation($0) } ?? "") up",
-                       colour: Color(red: 0.79, green: 0.73, blue: 0.58))
+                       colour: isLight ? fg2 : Color(red: 0.79, green: 0.73, blue: 0.58))
                 Big(text: (story.place ?? story.title).uppercased(), size: 30, colour: cream)
                 Spacer()
                 HStack {
@@ -729,9 +850,9 @@ struct ShareDesignView: View {
                 HStack { Label2(text: "Average pace"); Spacer(); Logo() }
                 Spacer()
                 ZStack {
-                    Circle().trim(from: 0, to: 0.75).stroke(CardColor.track, style: StrokeStyle(lineWidth: 20, lineCap: .round))
+                    Circle().trim(from: 0, to: 0.75).stroke(fg.opacity(0.15), style: StrokeStyle(lineWidth: 20, lineCap: .round))
                         .rotationEffect(.degrees(135))
-                    Circle().trim(from: 0, to: 0.75 * share).stroke(CardColor.volt, style: StrokeStyle(lineWidth: 20, lineCap: .round))
+                    Circle().trim(from: 0, to: 0.75 * share).stroke(isLight ? CardColor.good : CardColor.volt, style: StrokeStyle(lineWidth: 20, lineCap: .round))
                         .rotationEffect(.degrees(135))
                     VStack(spacing: 0) {
                         Big(text: story.paceText, size: 72)
@@ -739,7 +860,7 @@ struct ShareDesignView: View {
                     }
                 }
                 .frame(width: 250, height: 250)
-                HStack { Text("Easy"); Spacer(); Text("Flat out") }.font(CardFont.text(13, .semiBold)).foregroundStyle(CardColor.inkSecondary)
+                HStack { Text("Easy"); Spacer(); Text("Flat out") }.font(CardFont.text(13, .semiBold)).foregroundStyle(fg2)
                     .padding(.horizontal, 30)
                 Spacer()
                 HStack {
@@ -787,8 +908,8 @@ struct ShareDesignView: View {
     }
 
     private var passportStamp: some View {
-        let wine = Color(red: 0.48, green: 0.12, blue: 0.17)
-        let navy = Color(red: 0.12, green: 0.29, blue: 0.48)
+        let wine = isLight ? Color(red: 0.48, green: 0.12, blue: 0.17) : fg
+        let navy = isLight ? Color(red: 0.12, green: 0.29, blue: 0.48) : accent
         return card(Color(red: 0.93, green: 0.9, blue: 0.84)) {
             VStack(spacing: 2) {
                 Text((story.place ?? story.title).uppercased()).font(CardFont.label(15)).tracking(2)
@@ -911,7 +1032,7 @@ struct ShareDesignView: View {
 
     private var diary: some View {
         let paper = Color(red: 0.98, green: 0.97, blue: 0.93)
-        let ink = Color(white: 0.17)
+        let ink = isLight ? Color(white: 0.17) : fg
         return card(paper) {
             VStack(spacing: 0) { ForEach(0..<26, id: \.self) { _ in Color.clear.frame(height: 23); Rectangle().fill(Color(red: 0.62, green: 0.72, blue: 0.84).opacity(0.3)).frame(height: 1) } }
             Rectangle().fill(Color(red: 0.91, green: 0.63, blue: 0.63)).frame(width: 1.5).padding(.leading, 40)
@@ -922,7 +1043,7 @@ struct ShareDesignView: View {
                     Text(line).font(.custom("Georgia-Italic", fixedSize: 16)).frame(height: 24, alignment: .bottom)
                 }
                 Text("\(story.timeText) · \(story.paceText)\(story.paceUnit.uppercased())")
-                    .font(CardFont.condensed(17)).padding(.horizontal, 10).padding(.vertical, 4).background(CardColor.volt)
+                    .font(CardFont.condensed(17)).padding(.horizontal, 10).padding(.vertical, 4).foregroundStyle(CardColor.onVolt).background(CardColor.volt)
                     .rotationEffect(.degrees(-4)).padding(.top, 16)
                 Spacer()
                 HStack { Spacer(); RouteShape(route: story.route).stroke(ink, lineWidth: 2.5).frame(width: 90, height: 90).rotationEffect(.degrees(8)) }
@@ -992,7 +1113,7 @@ struct ShareDesignView: View {
                 // Only the medal shows a time, so the card never shows two different ones (a 5K best
                 // inside a slightly longer run is faster than the whole run).
                 if let best = story.newBest {
-                    Big(text: best.uppercased(), size: 24, colour: CardColor.volt)
+                    Big(text: best.uppercased(), size: 24, colour: accent)
                 }
                 Big(text: "\(story.distanceText) \(story.unitLabel.uppercased()) · \(story.paceText)\(story.paceUnit.uppercased())", size: 24)
                 Logo().padding(.top, 10)
@@ -1235,18 +1356,123 @@ struct ShareDesignView: View {
     }
 }
 
-/// A heart-monitor trace (decorative).
-private struct HeartLine: Shape {
-    func path(in rect: CGRect) -> Path {
-        let mid = rect.midY, w = rect.width
-        let beats: [(CGFloat, CGFloat)] = [(0, 0), (0.16, 0), (0.2, -0.06), (0.23, 0), (0.28, 0), (0.31, -0.42), (0.34, 0.42), (0.37, -0.12), (0.4, 0),
-                                           (0.56, 0), (0.6, -0.06), (0.63, 0), (0.68, 0), (0.71, -0.48), (0.74, 0.46), (0.77, -0.14), (0.8, 0), (1, 0)]
-        var path = Path()
-        for (index, beat) in beats.enumerated() {
-            let point = CGPoint(x: beat.0 * w, y: mid + beat.1 * rect.height)
-            if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
+/// The heart rate over the run as a line coloured by zone, the peak marked, km (or mile) ticks below.
+private struct HeartTrace: View {
+    let samples: [HeartRateSample]
+    let duration: Double
+    let splits: [Split]
+    let colour: (Double) -> Color
+    let labelColour: Color
+    let tickColour: Color
+
+    /// Up to 240 points, each the average of its stretch (keeps the line smooth and quick to draw).
+    private var points: [(t: Double, bpm: Double)] {
+        let usable = samples.filter { $0.bpm > 40 && $0.bpm < 230 }
+        guard !usable.isEmpty else { return [] }
+        let size = max(1, usable.count / 240)
+        return stride(from: 0, to: usable.count, by: size).map { start in
+            let chunk = usable[start..<min(start + size, usable.count)]
+            return (chunk.map(\.elapsed).reduce(0, +) / Double(chunk.count), chunk.map(\.bpm).reduce(0, +) / Double(chunk.count))
         }
-        return path
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let line = points
+            let total = max(duration, line.last?.t ?? 1, 1)
+            let low = (line.map(\.bpm).min() ?? 100) - 4, high = (line.map(\.bpm).max() ?? 180) + 4
+            let plotHeight = proxy.size.height - 22
+            let place = { (p: (t: Double, bpm: Double)) in
+                CGPoint(x: proxy.size.width * p.t / total, y: plotHeight * (1 - (p.bpm - low) / max(high - low, 1)))
+            }
+            let peak = line.max { $0.bpm < $1.bpm }
+            ZStack(alignment: .topLeading) {
+                Canvas { context, _ in
+                    guard line.count > 1 else { return }
+                    for index in 1..<line.count {
+                        var path = Path()
+                        path.move(to: place(line[index - 1]))
+                        path.addLine(to: place(line[index]))
+                        context.stroke(path, with: .color(colour(line[index].bpm)), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    }
+                }
+                if let peak {
+                    let spot = place(peak)
+                    Circle().fill(CardColor.hot).frame(width: 11, height: 11).overlay(Circle().stroke(.white, lineWidth: 2))
+                        .position(spot)
+                    Text("\(Int(peak.bpm.rounded())) PEAK").font(CardFont.condensed(16)).foregroundStyle(labelColour)
+                        .fixedSize()
+                        .position(x: min(max(spot.x, 40), proxy.size.width - 40), y: max(spot.y - 16, 8))
+                }
+                // A tick for each completed km (or mile).
+                let ends = splits.indices.dropLast().map { i in splits[...i].map(\.durationSeconds).reduce(0, +) }
+                ForEach(Array(ends.enumerated()), id: \.offset) { index, end in
+                    Text("\(index + 1)").font(CardFont.text(11, .semiBold)).foregroundStyle(tickColour)
+                        .position(x: proxy.size.width * end / total, y: proxy.size.height - 6)
+                }
+            }
+        }
+    }
+}
+
+/// One heartbeat per km (or mile): the spike's height and colour are that stretch's average heart rate.
+private struct BeatStrip: View {
+    struct Beat { var label: String; var bpm: Double? }
+    let values: [Beat]
+    let unit: String
+    let colour: (Double) -> Color
+    let tickColour: Color
+
+    /// At most 12 beats: longer runs group neighbouring splits.
+    static func beats(from splits: [Split]) -> [Beat] {
+        let group = max(1, Int((Double(splits.count) / 12).rounded(.up)))
+        return stride(from: 0, to: splits.count, by: group).map { start in
+            let chunk = Array(splits[start..<min(start + group, splits.count)])
+            let rates = chunk.compactMap(\.averageHeartRate)
+            let label = chunk.count == 1 ? "\(start + 1)" : "\(start + 1)–\(start + chunk.count)"
+            return Beat(label: label, bpm: rates.isEmpty ? nil : rates.reduce(0, +) / Double(rates.count))
+        }
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let known = values.compactMap(\.bpm)
+            let low = (known.min() ?? 120) - 12, high = (known.max() ?? 180)
+            let base = proxy.size.height * 0.62
+            let maxSpike = proxy.size.height * 0.42
+            let width = proxy.size.width / CGFloat(max(values.count, 1))
+            let spike = { (bpm: Double?) -> CGFloat in
+                guard let bpm else { return 0 }
+                return maxSpike * CGFloat(0.25 + 0.75 * (bpm - low) / max(high - low, 1))
+            }
+            ZStack(alignment: .topLeading) {
+                Path { path in
+                    path.move(to: CGPoint(x: 0, y: base))
+                    for (index, beat) in values.enumerated() {
+                        let x = CGFloat(index) * width, h = spike(beat.bpm)
+                        path.addLine(to: CGPoint(x: x + width * 0.3, y: base))
+                        path.addLine(to: CGPoint(x: x + width * 0.4, y: base + h * 0.25))
+                        path.addLine(to: CGPoint(x: x + width * 0.5, y: base - h))
+                        path.addLine(to: CGPoint(x: x + width * 0.6, y: base + h * 0.45))
+                        path.addLine(to: CGPoint(x: x + width * 0.7, y: base))
+                        path.addLine(to: CGPoint(x: x + width, y: base))
+                    }
+                }
+                .stroke(CardColor.hot, style: StrokeStyle(lineWidth: 3, lineJoin: .round))
+                .shadow(color: CardColor.hot.opacity(0.8), radius: 6)
+                ForEach(Array(values.enumerated()), id: \.offset) { index, beat in
+                    let x = (CGFloat(index) + 0.5) * width
+                    if let bpm = beat.bpm {
+                        Text("\(Int(bpm.rounded()))").font(CardFont.condensed(values.count > 8 ? 13 : 17))
+                            .foregroundStyle(colour(bpm)).fixedSize()
+                            .position(x: x, y: base - spike(bpm) - 12)
+                    }
+                    Text(values.count > 8 ? beat.label : "\(unit) \(beat.label)").font(CardFont.text(values.count > 8 ? 9 : 10, .semiBold))
+                        .foregroundStyle(tickColour).fixedSize()
+                        .position(x: x, y: proxy.size.height - 8)
+                }
+            }
+        }
     }
 }
 
