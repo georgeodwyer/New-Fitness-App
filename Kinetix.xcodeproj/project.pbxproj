@@ -11,6 +11,7 @@
 		0147D8BEC0DBA6EF2072DCD9 /* KXStepper.swift in Sources */ = {isa = PBXBuildFile; fileRef = D763CB1795460ACC4115555D /* KXStepper.swift */; };
 		019C4AE040EEE60FFD47B6AF /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9D4B9D509AC09C29705FCC4B /* Assets.xcassets */; };
 		0256EAD3B08ADE3512154318 /* VoiceCoach.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CB8951AE011CBA263FE6226 /* VoiceCoach.swift */; };
+		02A97E967C72CF980AEB257C /* ShareDesigns.swift in Sources */ = {isa = PBXBuildFile; fileRef = D371E4803295F1093306679F /* ShareDesigns.swift */; };
 		05F1AC2F40F88D04EE925BDF /* YourPacesCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1038EB67DEE18F975258A44 /* YourPacesCard.swift */; };
 		067880B384E37AE558D9400B /* KXMetric.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DBA1671E84924F9135EF5C2 /* KXMetric.swift */; };
 		0B0FAE936D97D1E2FFDF2B44 /* KXHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = E29498CEEBE32CAE95B52D85 /* KXHeader.swift */; };
@@ -521,6 +522,7 @@
 		CF24C085F57A681388D5C38D /* DesignGalleryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignGalleryView.swift; sourceTree = "<group>"; };
 		D0194D5106F49F620FDB86E8 /* ShareService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareService.swift; sourceTree = "<group>"; };
 		D249250D5897255E15EBCE32 /* OnboardingFlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlowView.swift; sourceTree = "<group>"; };
+		D371E4803295F1093306679F /* ShareDesigns.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareDesigns.swift; sourceTree = "<group>"; };
 		D4279740084F6D852D0D6FA4 /* WatchStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchStore.swift; sourceTree = "<group>"; };
 		D49483D84839C27397EF32AE /* WalkthroughView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkthroughView.swift; sourceTree = "<group>"; };
 		D763CB1795460ACC4115555D /* KXStepper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KXStepper.swift; sourceTree = "<group>"; };
@@ -791,6 +793,7 @@
 			children = (
 				7E89A3E1F1EF007BA1BC5831 /* RunDetailsShareView.swift */,
 				496B3A47CBAC67D049C956DF /* ShareCards.swift */,
+				D371E4803295F1093306679F /* ShareDesigns.swift */,
 				D0194D5106F49F620FDB86E8 /* ShareService.swift */,
 				55937FA7CC685D3DBBA76FA0 /* ShareSessionView.swift */,
 				B47FF206A078EFBF0D55363B /* WorkoutShareCard.swift */,
@@ -1503,6 +1506,7 @@
 				0EB0A969CF111C83D1EE1612 /* SessionPlaceholderView.swift in Sources */,
 				3C6F7C2B9C73500FAB98611A /* SettingsView.swift in Sources */,
 				0F03C57E92D8F046002B9B45 /* ShareCards.swift in Sources */,
+				02A97E967C72CF980AEB257C /* ShareDesigns.swift in Sources */,
 				BD94D0B027551866392B9A74 /* ShareService.swift in Sources */,
 				D39A8D1E0A1E8B229D26C427 /* ShareSessionView.swift in Sources */,
 				7F4BE93BDAD0DEA367F2C076 /* SharedWorkoutFile.swift in Sources */,
