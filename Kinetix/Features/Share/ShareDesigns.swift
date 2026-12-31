@@ -194,7 +194,7 @@ struct RunStory {
         zoneSeconds = data.details?.zoneSeconds ?? []
         elevationProfile = data.details?.elevationProfile ?? []
         elevationGain = data.details?.elevationGain
-        newBest = data.details?.efforts.first(where: \.isNewBest).map { "New \($0.name) best · \($0.time)" }
+        newBest = data.details?.efforts.first(where: \.isNewBest).map { "New \($0.name) best" }
 
         // Pace along the route: over the last ~20 s at each point, as a share of the run's range.
         var paces: [Double?] = []
@@ -989,7 +989,12 @@ struct ShareDesignView: View {
                 }
                 .frame(width: 150, height: 150)
                 Spacer()
-                Big(text: story.newBest?.uppercased() ?? "\(story.distanceShort) \(story.unitLabel.uppercased()) · \(story.paceText)\(story.paceUnit.uppercased())", size: 24)
+                // Only the medal shows a time, so the card never shows two different ones (a 5K best
+                // inside a slightly longer run is faster than the whole run).
+                if let best = story.newBest {
+                    Big(text: best.uppercased(), size: 24, colour: CardColor.volt)
+                }
+                Big(text: "\(story.distanceText) \(story.unitLabel.uppercased()) · \(story.paceText)\(story.paceUnit.uppercased())", size: 24)
                 Logo().padding(.top, 10)
             }
             .padding(.top, 40).padding(.bottom, 26).padding(.horizontal, 24)
