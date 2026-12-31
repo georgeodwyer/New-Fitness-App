@@ -179,7 +179,14 @@ struct RunStory {
         averageHeartRate = log.averageHeartRate
         maxHeartRate = log.maxHeartRate
         effort = log.effort
-        runType = log.runType?.displayName ?? "Run"
+        switch log.runType {
+        case .easy?: runType = "Easy run"
+        case .recovery?: runType = "Recovery run"
+        case .long?: runType = "Long run"
+        case .tempo?: runType = "Tempo"
+        case .intervals?: runType = "Intervals"
+        case nil: runType = "Run"
+        }
         route = data.route
         splits = Split.fillingHeartRates(log.splits, samples: log.heartRateSamples)
         reps = data.details?.reps ?? []
