@@ -40,76 +40,96 @@ struct RunTotalsCard: View {
 struct RunSplitsCard: View {
     let log: RunLogModel
     let units: UnitSystem
+    /// Moving time (stops left out, as Strava does) or total time since the start.
+    @AppStorage("splits.movingTime") private var movingTime = true
+
+    private struct Row { var label: String; var seconds: Double; var heartRate: Double?; var isPart: Bool }
+
+    private var unitMeters: Double { units == .metric ? 1000 : Units.metersPerMile }
+
+    private var movingResult: MovingSplits? {
+        RunAnalysis.movingSplits(route: log.route, unitMeters: unitMeters, totalMeters: log.distanceMeters)
+    }
 
     var body: some View {
+        // Runs saved before splits filled their heart rate from the samples get it here too.
+        let splits = Split.fillingHeartRates(log.splits, samples: log.heartRateSamples)
+        let moving = movingResult.flatMap { $0.splits.count == splits.count ? $0 : nil }
+        let useMoving = movingTime && moving != nil
+        let rows = useMoving ? movingRows(moving!, splits: splits) : totalRows(splits)
+        let full = rows.filter { !$0.isPart }.map(\.seconds)
+        let fastest = full.min() ?? 0
+        let slowest = full.max() ?? 1
         VStack(alignment: .leading, spacing: KXSpacing.sm) {
-            KXSectionHeader("Splits", subtitle: units == .metric ? "Per kilometre" : "Per mile")
-            // Runs saved before splits filled their heart rate from the samples get it here too.
-            let splits = Split.fillingHeartRates(log.splits, samples: log.heartRateSamples)
-            let fastest = splits.map(\.durationSeconds).min() ?? 0
-            let slowest = splits.map(\.durationSeconds).max() ?? 1
-            ForEach(splits, id: \.index) { split in
+            KXSectionHeader("Splits", subtitle: (units == .metric ? "Per kilometre" : "Per mile")
+                            + (useMoving ? " · moving time" : " · total time"))
+            if moving != nil {
+                Picker("Time", selection: $movingTime) {
+                    Text("Moving").tag(true)
+                    Text("Total").tag(false)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("splits.timeMode")
+            }
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(spacing: KXSpacing.md) {
-                    Text("\(split.index)").font(KXFont.captionEmphasis).foregroundStyle(KXColor.inkSecondary)
+                    Text(row.label).font(KXFont.captionEmphasis).foregroundStyle(KXColor.inkSecondary)
                         .frame(width: 24, alignment: .leading)
                     GeometryReader { geo in
                         // Faster splits draw longer bars.
                         let range = max(slowest - fastest, 1)
-                        let fraction = 0.35 + 0.65 * (slowest - split.durationSeconds) / range
-                        Capsule().fill(KXColor.run)
+                        let fraction = min(max(0.35 + 0.65 * (slowest - row.seconds) / range, 0.2), 1)
+                        Capsule().fill(KXColor.run.opacity(row.isPart ? 0.6 : 1))
                             .frame(width: geo.size.width * fraction, height: 10)
                             .frame(maxHeight: .infinity)
                     }
                     .frame(height: 20)
                     .accessibilityHidden(true)
-                    Text(Units.formatMinutesSeconds(split.durationSeconds))
+                    Text(Units.formatMinutesSeconds(row.seconds))
                         .font(KXFont.bodyEmphasis.monospacedDigit()).frame(width: 56, alignment: .trailing)
-                    Text(split.averageHeartRate.map { "\(Int($0))" } ?? "")
+                    Text(row.heartRate.map { "\(Int($0))" } ?? "")
                         .font(KXFont.caption.monospacedDigit()).foregroundStyle(KXColor.inkSecondary).frame(width: 32, alignment: .trailing)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Split \(split.index), \(Units.formatMinutesSeconds(split.durationSeconds))"
-                                    + (split.averageHeartRate.map { ", \(Int($0)) beats per minute" } ?? ""))
+                .accessibilityLabel((row.isPart ? "Last \(row.label) \(units == .metric ? "kilometres" : "miles"), pace " : "Split \(row.label), ")
+                                    + Units.formatMinutesSeconds(row.seconds)
+                                    + (row.heartRate.map { ", \(Int($0)) beats per minute" } ?? ""))
             }
-            if let last = finalPart(after: splits) {
-                // The last part-km (e.g. 0.8 km), shown as a pace like the full splits.
-                HStack(spacing: KXSpacing.md) {
-                    Text(String(format: "%.1f", last.fraction)).font(KXFont.captionEmphasis).foregroundStyle(KXColor.inkSecondary)
-                        .frame(width: 24, alignment: .leading)
-                    GeometryReader { geo in
-                        let range = max(slowest - fastest, 1)
-                        let fraction = min(max(0.35 + 0.65 * (slowest - last.pace) / range, 0.2), 1)
-                        Capsule().fill(KXColor.run.opacity(0.6))
-                            .frame(width: geo.size.width * fraction, height: 10)
-                            .frame(maxHeight: .infinity)
-                    }
-                    .frame(height: 20)
-                    .accessibilityHidden(true)
-                    Text(Units.formatMinutesSeconds(last.pace))
-                        .font(KXFont.bodyEmphasis.monospacedDigit()).frame(width: 56, alignment: .trailing)
-                    Text(last.heartRate.map { "\(Int($0))" } ?? "")
-                        .font(KXFont.caption.monospacedDigit()).foregroundStyle(KXColor.inkSecondary).frame(width: 32, alignment: .trailing)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Last \(String(format: "%.1f", last.fraction)) \(units == .metric ? "kilometres" : "miles"), "
-                                    + "\(Units.formatMinutesSeconds(last.pace)) per \(units == .metric ? "kilometre" : "mile")")
+            if useMoving, let moving, moving.stoppedSeconds >= 5 {
+                Text("Stopped for \(Units.formatMinutesSeconds(moving.stoppedSeconds)), left out of these times. Total shows the clock.")
+                    .font(KXFont.caption).foregroundStyle(KXColor.inkSecondary)
             }
         }
         .kxCard()
     }
 
-    /// What's left after the last full km (or mile): how far (as a share of one), its pace and heart rate.
-    private func finalPart(after splits: [Split]) -> (fraction: Double, pace: Double, heartRate: Double?)? {
-        let unit = units == .metric ? 1000.0 : Units.metersPerMile
-        let fraction = log.distanceMeters / unit - Double(splits.count)
+    private func totalRows(_ splits: [Split]) -> [Row] {
+        var rows = splits.map { Row(label: "\($0.index)", seconds: $0.durationSeconds, heartRate: $0.averageHeartRate, isPart: false) }
+        let fraction = log.distanceMeters / unitMeters - Double(splits.count)
         let start = splits.map(\.durationSeconds).reduce(0, +)
         let seconds = log.durationSeconds - start
+        if let row = partRow(fraction: fraction, seconds: seconds, from: start) { rows.append(row) }
+        return rows
+    }
+
+    private func movingRows(_ moving: MovingSplits, splits: [Split]) -> [Row] {
+        var rows = moving.splits.enumerated().map { index, seconds in
+            Row(label: "\(index + 1)", seconds: seconds, heartRate: splits.indices.contains(index) ? splits[index].averageHeartRate : nil, isPart: false)
+        }
+        let start = splits.map(\.durationSeconds).reduce(0, +)
+        if let row = partRow(fraction: moving.finalFraction, seconds: moving.finalSeconds, from: start) { rows.append(row) }
+        return rows
+    }
+
+    /// The last part-km (e.g. 0.8 km), shown as a pace like the full splits.
+    private func partRow(fraction: Double, seconds: Double, from start: Double) -> Row? {
         // Skip a sliver (under 0.1) or a run whose splits don't add up.
         guard fraction >= 0.1, fraction < 1, seconds > 0 else { return nil }
         let pace = seconds / fraction
         guard pace > 120, pace < 1800 else { return nil }
         let rates = log.heartRateSamples.filter { $0.elapsed >= start }.map(\.bpm)
-        return (fraction, pace, rates.isEmpty ? nil : rates.reduce(0, +) / Double(rates.count))
+        return Row(label: String(format: "%.1f", fraction), seconds: pace,
+                   heartRate: rates.isEmpty ? nil : rates.reduce(0, +) / Double(rates.count), isPart: true)
     }
 }
 
