@@ -71,8 +71,45 @@ struct RunSplitsCard: View {
                 .accessibilityLabel("Split \(split.index), \(Units.formatMinutesSeconds(split.durationSeconds))"
                                     + (split.averageHeartRate.map { ", \(Int($0)) beats per minute" } ?? ""))
             }
+            if let last = finalPart(after: splits) {
+                // The last part-km (e.g. 0.8 km), shown as a pace like the full splits.
+                HStack(spacing: KXSpacing.md) {
+                    Text(String(format: "%.1f", last.fraction)).font(KXFont.captionEmphasis).foregroundStyle(KXColor.inkSecondary)
+                        .frame(width: 24, alignment: .leading)
+                    GeometryReader { geo in
+                        let range = max(slowest - fastest, 1)
+                        let fraction = min(max(0.35 + 0.65 * (slowest - last.pace) / range, 0.2), 1)
+                        Capsule().fill(KXColor.run.opacity(0.6))
+                            .frame(width: geo.size.width * fraction, height: 10)
+                            .frame(maxHeight: .infinity)
+                    }
+                    .frame(height: 20)
+                    .accessibilityHidden(true)
+                    Text(Units.formatMinutesSeconds(last.pace))
+                        .font(KXFont.bodyEmphasis.monospacedDigit()).frame(width: 56, alignment: .trailing)
+                    Text(last.heartRate.map { "\(Int($0))" } ?? "")
+                        .font(KXFont.caption.monospacedDigit()).foregroundStyle(KXColor.inkSecondary).frame(width: 32, alignment: .trailing)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Last \(String(format: "%.1f", last.fraction)) \(units == .metric ? "kilometres" : "miles"), "
+                                    + "\(Units.formatMinutesSeconds(last.pace)) per \(units == .metric ? "kilometre" : "mile")")
+            }
         }
         .kxCard()
+    }
+
+    /// What's left after the last full km (or mile): how far (as a share of one), its pace and heart rate.
+    private func finalPart(after splits: [Split]) -> (fraction: Double, pace: Double, heartRate: Double?)? {
+        let unit = units == .metric ? 1000.0 : Units.metersPerMile
+        let fraction = log.distanceMeters / unit - Double(splits.count)
+        let start = splits.map(\.durationSeconds).reduce(0, +)
+        let seconds = log.durationSeconds - start
+        // Skip a sliver (under 0.1) or a run whose splits don't add up.
+        guard fraction >= 0.1, fraction < 1, seconds > 0 else { return nil }
+        let pace = seconds / fraction
+        guard pace > 120, pace < 1800 else { return nil }
+        let rates = log.heartRateSamples.filter { $0.elapsed >= start }.map(\.bpm)
+        return (fraction, pace, rates.isEmpty ? nil : rates.reduce(0, +) / Double(rates.count))
     }
 }
 
